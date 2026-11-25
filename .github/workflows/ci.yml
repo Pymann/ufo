@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      aiml_release:
+        description: "aiml release tag to build with (empty = newest release, else newest green aiml CI run)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build (Ubuntu 24.04) and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXODUS_CACHE: ${{ github.workspace }}/__exodus_cache
+      AIML_CACHE: ${{ github.workspace }}/__aiml_cache
+      AIML_MEM_V3: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # exodus: requires-python >= 3.12
+
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ libssl-dev curl git
+
+      # The prebuilt compiler and runtime from Pymann/aiml, as a venv
+      # (aiml spec/68): every exodus.json here takes $AIML and $AIML_VENV/lib.
+      # Repository variable AIML_RELEASE pins a release for every run.
+      - name: Download aiml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIML_RELEASE: ${{ github.event.inputs.aiml_release || vars.AIML_RELEASE }}
+        run: bash .github/ci/setup-aiml.sh "$RUNNER_TEMP/aimlvenv"
+
+      - name: Install Exodus
+        run: |
+          python -m pip install -q "git+https://github.com/Pymann/exodus.git"
+          exodus --help > /dev/null
+
+      - name: Exodus package setup
+        run: exodus pkg install
+
+      - name: Build
+        run: exodus build -j "$(nproc)"
+
+      - name: Unit tests
+        run: |
+          "$AIML" tests/test_object.aiml
+          "$AIML" tests/test_kit_contract.aiml
+
+      - name: Object store against git (interop)
+        run: UFO=./ufo bash tests/interop.sh
+
+      - name: Smart HTTP against git http-backend (remote)
+        run: UFO=./ufo bash tests/remote.sh
+
+      - name: The aiml venv as a layer and back
+        run: UFO=./ufo bash tests/venv_layer.sh
+
+      # layer.sh and kit.sh need root (overlayfs, device nodes, trusted.*
+      # xattrs).  kit.sh part B needs cosmos' cosmos-oci and is skipped here.
+      - name: Layers and images (root)
+        run: |
+          sudo --preserve-env=PATH,AIML,AIML_VENV,AIML_MEM_V3,AIML_CACHE env UFO=./ufo bash tests/layer.sh
+          sudo --preserve-env=PATH,AIML,AIML_VENV,AIML_MEM_V3,AIML_CACHE env UFO=./ufo bash tests/kit.sh
+
+      # package.sh and kit_kontor.sh run against a live kontor.  kontor is a
+      # private repository: secret KONTOR_READ_TOKEN (contents: read on
+      # Pymann/kontor) lets the job check it out; without it both are skipped.
+      - name: Checkout kontor
+        id: kontor
+        env:
+          TOKEN: ${{ secrets.KONTOR_READ_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::notice::KONTOR_READ_TOKEN not set, kontor tests skipped"; exit 0; fi
+          git clone -q --depth 1 "https://x-access-token:${TOKEN}@github.com/Pymann/kontor.git" "$RUNNER_TEMP/kontor"
+          echo "dir=$RUNNER_TEMP/kontor" >> "$GITHUB_OUTPUT"
+
+      - name: Package, publish to kontor, download, run
+        if: steps.kontor.outputs.dir != ''
+        env:
+          KONTOR_DIR: ${{ steps.kontor.outputs.dir }}
+        run: |
+          bash tests/package.sh
+          UFO=./ufo bash tests/kit_kontor.sh
+
+      - name: Install into the venv
+        run: |
+          aiml venv "$AIML_VENV" install ufo --path .
+          test -x "$AIML_VENV/bin/ufo"
