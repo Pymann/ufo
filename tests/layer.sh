@@ -77,9 +77,19 @@ if mkdir -p "$WORK"/{upper,ovw,merged} && mount -t overlay overlay -o "lowerdir=
   umount "$M"
   check "kernel wrote whiteouts" "$(stat -c '%F %t:%T' "$WORK/upper/etc/marke")" "character special file 0:0"
   check "kernel marked opaque" "$(xget "$WORK/upper/opt/alt" trusted.overlay.opaque)" "y"
+  # srv/ is new: the lower layer has no srv.  Some kernels mark such a fresh
+  # directory opaque too (the GitHub runner's does, the machine these
+  # expectations were written on did not).  Either is a correct upper dir,
+  # and ufo records what the kernel wrote, so the expectation follows the
+  # kernel instead of one machine.
+  if [ "$(xget "$WORK/upper/srv" trusted.overlay.opaque)" = "y" ]; then
+    SRV_WH="srv/.wh..wh..opq,"; SRV_O="O srv/,"; OPQ=2
+  else
+    SRV_WH=""; SRV_O=""; OPQ=1
+  fi
   L2=$($UFO -C "$R" layer commit "$WORK/upper" -p demo -s build --run 7 --step build/1 --binding arch=amd64 --binding os=linux --base demo/base -m "built by test" 2>/dev/null)
-  check "layer tree: whiteouts" "$(git -C "$R" ls-tree -r --name-only "$L2" | grep '\.wh\.' | tr '\n' ,)" "etc/.wh.marke,opt/alt/.wh..wh..opq,usr/bin/.wh.hello,"
-  check "show" "$($UFO -C "$R" layer show "$L2" | grep -E '^(stage|run|binding|base|content)' | tr -s ' ' | tr '\n' ,)" "stage build,run 7,binding arch=amd64,binding os=linux,base $AGAIN,content 4 paths, 2 whiteouts, 1 opaque dirs, 2 attribute lines,"
+  check "layer tree: whiteouts" "$(git -C "$R" ls-tree -r --name-only "$L2" | grep '\.wh\.' | tr '\n' ,)" "etc/.wh.marke,opt/alt/.wh..wh..opq,${SRV_WH}usr/bin/.wh.hello,"
+  check "show" "$($UFO -C "$R" layer show "$L2" | grep -E '^(stage|run|binding|base|content)' | tr -s ' ' | tr '\n' ,)" "stage build,run 7,binding arch=amd64,binding os=linux,base $AGAIN,content 4 paths, 2 whiteouts, ${OPQ} opaque dirs, 2 attribute lines,"
   $UFO -C "$R" layer apply "$WORK/root2" demo/base demo/build 2>/dev/null
   check "base + layer = what overlayfs showed" "$(listing "$WORK/root2")" "$EXPECT"
   # overlay form back, then mount it: the same view again
@@ -91,8 +101,8 @@ if mkdir -p "$WORK"/{upper,ovw,merged} && mount -t overlay overlay -o "lowerdir=
   check "--upper mounts to the same view" "$(listing "$WORK/merged2")" "$EXPECT"
   umount "$WORK/merged2"
   $UFO -C "$R" layer apply "$WORK/oci" demo/build --oci 2>/dev/null
-  check "--oci: .wh. files" "$(cd "$WORK/oci" && find . -name '.wh.*' | sort | tr '\n' ,)" "./etc/.wh.marke,./opt/alt/.wh..wh..opq,./usr/bin/.wh.hello,"
-  check "diff base→build" "$($UFO -C "$R" layer diff - demo/build | grep -v '^+a' | tr '\n' ,)" "A etc/passwd,A opt/alt/n,A srv/data/d,A usr/bin/hi,O opt/alt/,W etc/marke,W usr/bin/hello,"
+  check "--oci: .wh. files" "$(cd "$WORK/oci" && find . -name '.wh.*' | sort | tr '\n' ,)" "./etc/.wh.marke,./opt/alt/.wh..wh..opq,${SRV_WH:+./$SRV_WH}./usr/bin/.wh.hello,"
+  check "diff base→build" "$($UFO -C "$R" layer diff - demo/build | grep -v '^+a' | tr '\n' ,)" "A etc/passwd,A opt/alt/n,A srv/data/d,A usr/bin/hi,O opt/alt/,${SRV_O}W etc/marke,W usr/bin/hello,"
   # the next run changes one file and drops a whiteout
   mount -t overlay overlay -o "lowerdir=$WORK/root1,upperdir=$WORK/upper,workdir=$WORK/ovw" "$WORK/merged"
   printf 'changed\n' > "$WORK/merged/srv/data/d"; printf 'back\n' > "$WORK/merged/etc/marke"
