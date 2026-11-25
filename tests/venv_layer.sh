@@ -24,8 +24,13 @@ UPPER="$WORK/upper"
 check "venv created" "$([ -f "$UPPER/opt/aiml/env" ] && echo yes)" "yes"
 VENV=$($UFO -C "$R" layer commit "$UPPER" --pipeline aiml --stage venv --run 1 2>/dev/null)
 check "committed as a layer" "${#VENV}" "40"
-check "the layer holds only the venv" "$(git -C "$R" ls-tree --name-only -r "$VENV" | grep -v '^\.ufo-attributes$' | sort | tr '\n' ,)" \
-  "opt/aiml/bin/aiml,opt/aiml/env,opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
+# Since aiml v1.0.2.6 a venv also carries the wasm32 runtime (lib/wasm32/), when
+# the compiler it is made from has one -- part of the venv, so part of the layer.
+want="opt/aiml/bin/aiml,opt/aiml/env,opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
+if [ -d "$UPPER/opt/aiml/lib/wasm32" ]; then
+  want="$( { tr ',' '\n' <<<"$want"; (cd "$UPPER" && find opt/aiml/lib/wasm32 -type f); } | grep . | sort | tr '\n' ,)"
+fi
+check "the layer holds only the venv" "$(git -C "$R" ls-tree --name-only -r "$VENV" | grep -v '^\.ufo-attributes$' | sort | tr '\n' ,)" "$want"
 
 echo "checked out elsewhere"
 ROOT="$WORK/root"
