@@ -24,14 +24,23 @@ UPPER="$WORK/upper"
 check "venv created" "$([ -f "$UPPER/opt/aiml/env" ] && echo yes)" "yes"
 VENV=$($UFO -C "$R" layer commit "$UPPER" --pipeline aiml --stage venv --run 1 2>/dev/null)
 check "committed as a layer" "${#VENV}" "40"
-check "the layer holds only the venv" "$(git -C "$R" ls-tree --name-only -r "$VENV" | grep -v '^\.ufo-attributes$' | sort | tr '\n' ,)" \
-  "opt/aiml/bin/aiml,opt/aiml/env,opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
+# aiml spec/68 F68-94: a runtime with a wasm32/ directory next to it (the release layout,
+# a venv made from a venv) brings lib/wasm32/ along -- two more files, and only then.
+WANT="opt/aiml/bin/aiml,opt/aiml/env,opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
+SRC_WASM="$(dirname "$(readlink -f "$AIML")")/../lib/wasm32"
+if [ -d "$SRC_WASM" ]; then
+  WANT="$WANT""opt/aiml/lib/wasm32/emsdk.version,opt/aiml/lib/wasm32/libaiml_wasm.a,"
+fi
+check "the layer holds only the venv" "$(git -C "$R" ls-tree --name-only -r "$VENV" | grep -v '^\.ufo-attributes$' | sort | tr '\n' ,)" "$WANT"
 
 echo "checked out elsewhere"
 ROOT="$WORK/root"
 $UFO -C "$R" layer apply "$ROOT" aiml/venv 2>/dev/null
 check "bin/aiml executable" "$([ -x "$ROOT/opt/aiml/bin/aiml" ] && echo yes)" "yes"
 check "same compiler bytes" "$(cmp -s "$UPPER/opt/aiml/bin/aiml" "$ROOT/opt/aiml/bin/aiml" && echo same)" "same"
+if [ -d "$SRC_WASM" ]; then
+  check "the wasm32 runtime travels with it" "$(cmp -s "$UPPER/opt/aiml/lib/wasm32/libaiml_wasm.a" "$ROOT/opt/aiml/lib/wasm32/libaiml_wasm.a" && echo same)" "same"
+fi
 "$ROOT/opt/aiml/bin/aiml" venv "$ROOT/opt/aiml" > /dev/null 2>&1
 check "aiml venv rewrites env for the new place" "$(sh -c ". '$ROOT/opt/aiml/env'; echo \$AIML")" "$ROOT/opt/aiml/bin/aiml"
 printf -- '- def:\n    name: main\n    return: i32\n    body:\n      - print: ["hallo aus dem layer"]\n      - return: 0\n' > "$WORK/hallo.aiml"
