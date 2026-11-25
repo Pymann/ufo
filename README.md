@@ -152,7 +152,7 @@ build tree:
 
 ```
 . /path/to/venv/env               # aiml venv /path/to/venv  (aiml spec/68)
-exodus build                      # ./ufo, linked against $AIML_VENV/lib
+aiml build                        # ./ufo, linked against $AIML_VENV/lib (aiml spec/68 §7)
 AIML_MEM_V3=1 aiml ufo.aiml -- <command> …   # without building (JIT)
 ```
 
@@ -201,7 +201,7 @@ aiml venv /path/to/venv install --all --kontor https://kontor.example.org
 ```
 
 By hand it is the same two files: download `/exodus/ufo/<version>/package` and
-unpack it. You can then run `exodus build` in `ufo-<version>/`, or import the modules
+unpack it. You can then run `aiml build` in `ufo-<version>/`, or import the modules
 (`lib/repo.aiml`, `lib/pack.aiml`, `lib/remote.aiml`, `lib/layer.aiml`, …;
 namespaces `ufo.*`) into their own aiml project.
 
