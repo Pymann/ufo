@@ -26,7 +26,10 @@ VENV=$($UFO -C "$R" layer commit "$UPPER" --pipeline aiml --stage venv --run 1 2
 check "committed as a layer" "${#VENV}" "40"
 # aiml spec/68 F68-94: a runtime with a wasm32/ directory next to it (the release layout,
 # a venv made from a venv) brings lib/wasm32/ along -- two more files, and only then.
-WANT="opt/aiml/bin/aiml,opt/aiml/env,opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
+# aiml spec/68 §10: a newer compiler writes its version pin to lib/aiml.version as well.
+WANT="opt/aiml/bin/aiml,opt/aiml/env,"
+[ -f "$UPPER/opt/aiml/lib/aiml.version" ] && WANT="$WANT""opt/aiml/lib/aiml.version,"
+WANT="$WANT""opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
 SRC_WASM="$(dirname "$(readlink -f "$AIML")")/../lib/wasm32"
 if [ -d "$SRC_WASM" ]; then
   WANT="$WANT""opt/aiml/lib/wasm32/emsdk.version,opt/aiml/lib/wasm32/libaiml_wasm.a,"
