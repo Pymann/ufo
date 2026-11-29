@@ -152,6 +152,8 @@ build tree:
 
 ```
 . /path/to/venv/env               # aiml venv /path/to/venv  (aiml spec/68)
+# the license check (@kontor/lib/license), pinned in .github/ci/aiml-packages
+aiml venv /path/to/venv install kontor --git https://github.com/Pymann/kontor --ref <commit>
 aiml build                        # ./ufo, linked against $AIML_VENV/lib (aiml spec/68 §7)
 AIML_MEM_V3=1 aiml ufo.aiml -- <command> …   # without building (JIT)
 ```

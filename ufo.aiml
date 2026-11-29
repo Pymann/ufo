@@ -5,10 +5,16 @@
 # See README.md and lib/cli.aiml for the commands.
 
 - import: "lib/cli.aiml"
+# The license check of the Pymann tools (kontor doc/spec/licensing.md §6); it
+# needs kontor in the venv (`aiml venv <venv> install kontor …`).
+- import: "@kontor/lib/license/pymann.aiml"
 
 - def:
     name: main
     return: i32
     body:
+      - decl: [guard, ptr<kontor.license.Guard>, { new: kontor.license.Guard }]
+      - set: [guard.vendor, { call: [kontor.license.pymann_vendor, "ufo", "0.1.0"] }]
+      - call: [guard.require]
       - decl: [cli, ptr<ufo.cli.Cli>, { new: ufo.cli.Cli }]
       - return: [{ call: [cli.run] }]
