@@ -118,8 +118,8 @@ registry and records them as layer commits — the layer kit (doc/kit.md), which
 cosmos uses too:
 
 ```
-ufo image export-layers <layers> <layout> [--ref <name>] [--arch <arch>]   # <layers>/<n>/upper (+ layer.meta)
-ufo image export-dir    <dir> <layout>    [--ref <name>] [--arch <arch>]   # one layer from a rootfs
+ufo image export-layers <layers> <layout> [--ref <name>] [--arch <arch>] [--mtime <s>]   # <layers>/<n>/upper (+ layer.meta)
+ufo image export-dir    <dir> <layout>    [--ref <name>] [--arch <arch>] [--mtime <s>]   # one layer from a rootfs
 ufo image import        <layout> <rootfs> [--arch <arch>]
 ufo image push <layout> <repo>:<tag> (--registry <url> | --root <dir>) [--artifact-type <t>]
 ufo image pull <repo>:<tag> <layout> (--registry <url> | --root <dir>)
@@ -127,7 +127,10 @@ ufo [-C <git-dir>] image record <layout> --pipeline <p>   # one layer commit per
 ```
 
 Exports are reproducible (sorted pax tar, fixed timestamps in config and gzip):
-the same upper directory always gives the same digest. Whiteouts, opaque
+the same upper directory always gives the same digest. With `--mtime <s>` or
+`SOURCE_DATE_EPOCH=<s>` every entry gets that mtime, so the same *content* keeps
+its digest even when it was written at another time (a stage run again, a fresh
+CI runner); a registry that has the blob is not sent it again. Whiteouts, opaque
 directories, owners, modes, device nodes, fifos, hard links, symlinks and
 xattrs survive export and import. `--registry` talks to an OCI distribution
 registry such as kontor (`UFO_REGISTRY_TOKEN` = Bearer token, never on the

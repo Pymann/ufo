@@ -37,6 +37,26 @@
             - set: [lay.work, <.work]
             - return: [lay]
 
+      # The fixed mtime of every layer entry: SOURCE_DATE_EPOCH (reproducible-builds.org),
+      # -1 = unset, each entry keeps its own.  `ufo image … --mtime <n>` sets it.
+      # Anything but plain digits counts as unset, with a warning.
+      - def:
+          name: fixed_mtime
+          return: i64
+          body:
+            - decl: [envm, map<string:string>, { call: [sys.env] }]
+            - if: { condition: { eq: [{ call: [envm.contains, "SOURCE_DATE_EPOCH"] }, 0] }, then: [{ return: [-1] }] }
+            - decl: [raw, string, { call: [envm.get, "SOURCE_DATE_EPOCH"] }]
+            - decl: [text, string, { call: [raw.trim] }]
+            - if: { condition: { eq: [text.len, 0] }, then: [{ return: [-1] }] }
+            - decl: [value, i64, { call: [text.to_int] }]
+            - if:
+                condition: { or: [{ lt: [value, 0] }, { neq: ["${value}", text] }] }
+                then:
+                  - call: [log.warn, "ufo: SOURCE_DATE_EPOCH '${text}' is no number of seconds, ignored"]
+                  - return: [-1]
+            - return: [value]
+
       # A directory as one gzip'd layer blob.  "<hex> <size> <diff_id-hex>" or "".
       - def:
           name: layer_blob
@@ -49,6 +69,7 @@
             - decl: [writer, ptr<ufo.kit.TarWriter>, { new: ufo.kit.TarWriter }]
             - set: [writer.out, tar]
             - set: [writer.overlay, overlay]
+            - set: [writer.mtime, { call: [<.fixed_mtime] }]
             - if:
                 condition: { neq: [{ call: [writer.write_dir, dir] }, 0] }
                 then:

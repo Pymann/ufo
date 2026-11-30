@@ -103,6 +103,23 @@ check "export-dir: one layer" "$(python3 tests/oci_check.py "$WORK/imgd" | json 
 $UFO image import "$WORK/imgd" "$WORK/rootd" > /dev/null 2>&1
 check "export-dir + import = the directory" "$(listing "$WORK/rootd")" "$(listing "$B")"
 
+# A fixed mtime (doc/kit.md §2.1): the same content written at another time
+# keeps its digest; without it, the digest follows the mtime.
+mkdir -p "$WORK/m1/opt/x" "$WORK/m2/opt/x"
+echo same > "$WORK/m1/opt/x/f"; echo same > "$WORK/m2/opt/x/f"
+touch -d @1000 "$WORK/m1/opt/x/f" "$WORK/m1/opt/x" "$WORK/m1/opt"
+touch -d @2000 "$WORK/m2/opt/x/f" "$WORK/m2/opt/x" "$WORK/m2/opt"
+mdigest() { python3 tests/oci_check.py "$1" | json /dev/stdin "j['layers'][0]['digest']"; }
+$UFO image export-dir "$WORK/m1" "$WORK/mi1" > /dev/null 2>&1
+$UFO image export-dir "$WORK/m2" "$WORK/mi2" > /dev/null 2>&1
+check "without a fixed mtime the mtime counts" "$([ "$(mdigest "$WORK/mi1")" != "$(mdigest "$WORK/mi2")" ] && echo differ)" "differ"
+$UFO image export-dir "$WORK/m1" "$WORK/mf1" --mtime 0 > /dev/null 2>&1
+$UFO image export-dir "$WORK/m2" "$WORK/mf2" --mtime 0 > /dev/null 2>&1
+check "--mtime 0: same content, same layer" "$(mdigest "$WORK/mf2")" "$(mdigest "$WORK/mf1")"
+SOURCE_DATE_EPOCH=0 $UFO image export-dir "$WORK/m2" "$WORK/me2" > /dev/null 2>&1
+check "SOURCE_DATE_EPOCH = --mtime" "$(mdigest "$WORK/me2")" "$(mdigest "$WORK/mf1")"
+check "--mtime: only seconds" "$($UFO image export-dir "$WORK/m1" "$WORK/mx" --mtime soon 2>&1 | grep -c 'needs seconds')" "1"
+
 echo "A. errors"
 check "export-layers of a missing dir" "$($UFO image export-layers "$WORK/nope" "$WORK/x" 2>&1 | grep -c 'is not a directory')" "1"
 mkdir -p "$WORK/emptylayers"

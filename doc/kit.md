@@ -94,6 +94,12 @@ OCI layer tar:
   names, no atime/ctime, each entry's mtime from the file itself (a marker gets
   the mtime of the entry it replaces / of its directory), gzip without name and
   time.  The same upper directory always gives the same digest.
+- **fixed mtime**: with `SOURCE_DATE_EPOCH=<s>` (or `ufo image export-* --mtime <s>`)
+  every entry, marker and pax header gets that mtime instead of its own.  Then
+  the same *content* gives the same digest, even when it was written at another
+  time: a stage that ran again, a fresh CI runner that copied the same
+  libraries.  A registry that already has the blob (kontor: `HEAD` → 200) is
+  then not sent it again.  Without it, an mtime change is a new layer.
 - streaming: no file is held in memory as a whole; layers of many GB work.
 
 Per layer: `diff_id` = sha256 of the uncompressed tar, blob = gzip of it

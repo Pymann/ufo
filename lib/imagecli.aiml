@@ -1,7 +1,7 @@
 # ufo.imagecli — `ufo image …`, thin over the layer kit (doc/kit.md §5).
 #
-#   image export-layers <layers> <layout> [--ref <name>] [--arch <arch>]
-#   image export-dir    <dir> <layout>    [--ref <name>] [--arch <arch>]
+#   image export-layers <layers> <layout> [--ref <name>] [--arch <arch>] [--mtime <s>]
+#   image export-dir    <dir> <layout>    [--ref <name>] [--arch <arch>] [--mtime <s>]
 #   image import        <layout> <rootfs> [--arch <arch>]
 #   image push <layout> <reference> (--registry <url> | --root <dir>) [--artifact-type <t>]
 #   image pull <reference> <layout> (--registry <url> | --root <dir>)
@@ -28,6 +28,8 @@
       - [registry, string, ""]
       - [root, string, ""]
       - [artifact_type, string, ""]
+      # --mtime: every layer entry gets this mtime (doc/kit.md §2.1); "" = SOURCE_DATE_EPOCH or the file's
+      - [mtime, string, ""]
       - [pipeline, string, ""]
       - [work, string, ""]
     methods:
@@ -72,7 +74,9 @@
                               { if: { condition: { eq: [flag, "--registry"] }, then: [{ set: [<.registry, value] }], else: [
                                 { if: { condition: { eq: [flag, "--root"] }, then: [{ set: [<.root, value] }], else: [
                                   { if: { condition: { eq: [flag, "--artifact-type"] }, then: [{ set: [<.artifact_type, value] }], else: [
-                                    { if: { condition: { eq: [flag, "--pipeline"] }, then: [{ set: [<.pipeline, value] }], else: [{ set: [known, 0] }] } }
+                                    { if: { condition: { eq: [flag, "--pipeline"] }, then: [{ set: [<.pipeline, value] }], else: [
+                                      { if: { condition: { eq: [flag, "--mtime"] }, then: [{ set: [<.mtime, value] }], else: [{ set: [known, 0] }] } }
+                                    ] } }
                                   ] } }
                                 ] } }
                               ] } }
@@ -109,6 +113,13 @@
             - if: { condition: { lt: [pos, <.args.len] }, then: [{ set: [sub, { call: [<.args.get, pos] }] }] }
             - decl: [err, string, { call: [<.parse, { +: [pos, 1] }] }]
             - if: { condition: { gt: [err.len, 0] }, then: [{ return: [{ call: [<.fail, err] }] }] }
+            # --mtime goes the same way as SOURCE_DATE_EPOCH, so the kit reads one source.
+            - if:
+                condition: { gt: [<.mtime.len, 0] }
+                then:
+                  - decl: [secs, i64, { call: [<.mtime.to_int] }]
+                  - if: { condition: { or: [{ lt: [secs, 0] }, { neq: ["${secs}", <.mtime] }] }, then: [{ return: [{ call: [<.fail, "--mtime needs seconds since 1970, got '${<.mtime}'"] }] }] }
+                  - call: [sys.setenv, "SOURCE_DATE_EPOCH", <.mtime]
             # scratch space for temp tars/blobs, removed afterwards
             - decl: [envm, map<string:string>, { call: [sys.env] }]
             - decl: [tmp_root, string, "/tmp"]

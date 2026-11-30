@@ -4,6 +4,9 @@
 #   entries sorted by name, numeric uid/gid, perm bits incl. setuid/sticky,
 #   mtime from the file (seconds), no atime/ctime, empty uname/gname, a fixed pax
 #   header name — the same tree always gives the same bytes.
+#   `mtime` >= 0 replaces every entry's mtime (markers and pax headers too), so
+#   the same CONTENT gives the same bytes even when it was written at another
+#   time — a fresh runner, a stage run again (doc/kit.md §2.1, SOURCE_DATE_EPOCH).
 #   file contents are streamed (bytes.copy_range), never loaded.
 #   pax records only where ustar cannot say it: long path / link target,
 #   xattrs (SCHILY.xattr.*), ids or sizes beyond the octal fields.
@@ -22,6 +25,8 @@
     members:
       - [out, string, "", { access: public }]
       - [overlay, i32, 0, { access: public }]
+      # -1 = each entry's own mtime; >= 0 = this one for all entries.
+      - [mtime, i64, -1, { access: public }]
       - [entries, i64, 0, { access: public }]
       - [error, string, "", { access: public }]
       - [links, map<string:string>]
@@ -261,6 +266,7 @@
             - set: [ent.uid, { call: [fsmeta.stat, full, 1] }]
             - set: [ent.gid, { call: [fsmeta.stat, full, 2] }]
             - set: [ent.mtime, { call: [fsmeta.stat, full, 5] }]
+            - if: { condition: { ge: [<.mtime, 0] }, then: [{ set: [ent.mtime, <.mtime] }] }
             - decl: [dmaj, i64, { call: [fsmeta.stat, full, 3] }]
             - decl: [dmin, i64, { call: [fsmeta.stat, full, 4] }]
             # directory
