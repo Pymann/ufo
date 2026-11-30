@@ -187,6 +187,21 @@
             - if: { condition: { eq: [got.len, 0] }, then: [{ set: [<.error, lay.error] }, { return: [1] }] }
             - return: [0]
 
+      # HEAD on a manifest: 1 = the registry has `repo:target`, 0 = it answered
+      # 404, -1 = it could not be asked (the error is set).
+      - def:
+          name: has_manifest
+          args: [[repo, string], [target, string]]
+          return: i32
+          body:
+            - decl: [heads, list<string>]
+            - call: [heads.push, "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json"]
+            - call: [<.exchange, "HEAD", "/v2/${repo}/manifests/${target}", heads, "", ""]
+            - if: { condition: { eq: [<.status, 200] }, then: [{ return: [1] }] }
+            - if: { condition: { eq: [<.status, 404] }, then: [{ return: [0] }] }
+            - if: { condition: { eq: [<.error.len, 0] }, then: [{ set: [<.error, "HEAD /v2/${repo}/manifests/${target}: HTTP ${<.status}"] }] }
+            - return: [-1]
+
       # GETs a manifest (or index) by tag/digest into a temp file; its path or "".
       - def:
           name: get_manifest

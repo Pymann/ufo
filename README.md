@@ -35,6 +35,8 @@ layer commit <upper-dir> --pipeline <p> --stage <s> [--run <r>] [--step <k>] [--
              [--binding <k=v>]… [--base <layer>]… [--uid-shift <n>] [-m <note>] [--no-ref]
 layer apply <dir> <layer>… [--upper | --oci]
 layer list [<pipeline>]   layer log <p>/<s>   layer show <layer>   layer diff <old|-> <new|->
+
+step has|keep|restore <key> [<upper>] --registry <url> [--repo <r>]   # step cache in kontor (doc/kit.md §5a)
 ```
 
 Where a command takes `<layer>`, you can give anything `rev-parse` accepts,

@@ -1,0 +1,147 @@
+# ufo.kit.StepStore — a step cache whose layers live in an OCI registry such as
+# kontor, shared by every machine that can reach it (doc/kit.md §6).
+#
+# A pipeline stage runs on an overlayfs; its upper directory is the layer.  A
+# cache keeps that upper under a KEY that names the stage's inputs (cosmos'
+# step_key: command, image, bindings, previous key, probe).  On a hit the stage
+# does not run, the kept upper is put in place.  cosmos keeps such layers on
+# the agent's own disk (DirLayerStore); this store keeps them in kontor:
+#
+#   <registry>/v2/<repo>/manifests/<key>   one image, one layer = the upper
+#
+# - has:     HEAD on the manifest (no bytes move).
+# - keep:    the upper as a layer in overlay form (whiteouts as `.wh.` markers,
+#            opaque dirs as `.wh..wh..opq`), pushed under the key.  Blobs the
+#            registry has are not sent (put_blob: HEAD first), so the same upper
+#            kept under two keys is stored and sent once.  A key that is there
+#            already is not pushed again: a key names one content.
+# - restore: pull, then the layer back into an EMPTY upper in the kernel's
+#            form (TarApplier upper mode: char devices 0:0, overlay.opaque).
+#
+# The layer keeps each file's mtime (unless SOURCE_DATE_EPOCH is set), so a
+# restored upper is what `cp -a` would give.  Only exit 0 is kept: cosmos keeps
+# successes only, and a failed stage is nothing to skip.  The interface is the
+# same as cosmos.cache.LayerStore, so cosmos wraps it one to one.
+- namespace: ufo.kit
+
+- import: "images.aiml"
+- import: "registry_http.aiml"
+
+- interface:
+    name: StepStore
+    methods:
+      # 1 = a layer for this key is kept, 0 = not (or the store is unreachable).
+      - [has, i32, [[step_key, string]]]
+      # The exit code the kept stage ended with, -1 = nothing kept.
+      - [exit_of, i32, [[step_key, string]]]
+      # Replaces `upper` with the kept layer.  0 = done; else `upper` is empty.
+      - [restore, i32, [[step_key, string], [upper, string]]]
+      # Keeps `upper` under `step_key`.  0 = kept (or kept before).
+      - [keep, i32, [[step_key, string], [upper, string], [exit_code, i32]]]
+
+- class:
+    name: KontorStepStore
+    implements: [ufo.kit.StepStore]
+    members:
+      - [repo, string, "ufo/steps"]
+      - [arch, string, "amd64"]
+      - [work, string, ".ufo-kit"]
+      - [images, ptr<ufo.kit.OciImages>]
+      - [registry, ptr<ufo.kit.HttpRegistry>]
+    methods:
+      # url: the registry ("https://kontor.example.org"), token: Bearer ("" =
+      # anonymous, read only on most kontors), repo: "" = ufo/steps.
+      - def:
+          name: setup
+          args: [[url, string], [token, string], [repo, string], [work_dir, string]]
+          body:
+            - if: { condition: { gt: [repo.len, 0] }, then: [{ set: [<.repo, repo] }] }
+            - if: { condition: { gt: [work_dir.len, 0] }, then: [{ set: [<.work, work_dir] }] }
+            - set: [<.images, { new: ufo.kit.OciImages }]
+            - call: [<.images.setup, <.work]
+            - set: [<.registry, { new: ufo.kit.HttpRegistry }]
+            - call: [<.registry.setup, url, token, <.work]
+
+      # A key is 64 lowercase hex (a sha256): it becomes a tag, and nothing
+      # else may name a path or another tag.
+      - def:
+          name: key_ok
+          args: [[step_key, string]]
+          return: i32
+          body:
+            - if: { condition: { neq: [step_key.len, 64] }, then: [{ return: [0] }] }
+            - if: { condition: { eq: [{ call: [regex.match, "[0-9a-f]{64}", step_key] }, 1] }, then: [{ return: [1] }] }
+            - return: [0]
+
+      - def:
+          name: scratch
+          args: [[what, string]]
+          return: string
+          body:
+            - call: [io.mkdir_all, <.work]
+            - return: ["${<.work}/step-${what}-${{ call: [math.random_hex, 6] }}"]
+
+      - def:
+          name: has
+          args: [[step_key, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [<.key_ok, step_key] }, 0] }, then: [{ return: [0] }] }
+            - decl: [found, i32, { call: [<.registry.has_manifest, <.repo, step_key] }]
+            - if: { condition: { lt: [found, 0] }, then: [{ call: [log.warn, "ufo steps: cannot ask the registry about ${step_key} — counted as a miss"] }, { return: [0] }] }
+            - return: [found]
+
+      - def:
+          name: exit_of
+          args: [[step_key, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [<.has, step_key] }, 1] }, then: [{ return: [0] }] }
+            - return: [-1]
+
+      - def:
+          name: restore
+          args: [[step_key, string], [upper, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [<.key_ok, step_key] }, 0] }, then: [{ return: [1] }] }
+            - decl: [layout, string, { call: [<.scratch, "pull"] }]
+            - decl: [got, string, { call: [<.registry.pull, "${<.repo}:${step_key}", layout] }]
+            - decl: [code, i32, 1]
+            - if:
+                condition: { gt: [got.len, 0] }
+                then:
+                  - if: { condition: { call: [io.exists, upper] }, then: [{ call: [io.remove_all, upper] }] }
+                  - call: [io.mkdir_all, upper]
+                  - set: [code, { call: [<.images.import_upper, layout, upper, <.arch] }]
+            - call: [io.remove_all, layout]
+            # Half a layer is worse than none: empty it, the caller runs the stage.
+            - if:
+                condition: { neq: [code, 0] }
+                then:
+                  - if: { condition: { call: [io.exists, upper] }, then: [{ call: [io.remove_all, upper] }] }
+                  - call: [io.mkdir_all, upper]
+                  - call: [log.warn, "ufo steps: ${step_key} not restored — the stage runs"]
+                  - return: [1]
+            - call: [log.info, "ufo steps: ${step_key} restored from ${<.repo} (${got})"]
+            - return: [0]
+
+      - def:
+          name: keep
+          args: [[step_key, string], [upper, string], [exit_code, i32]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [<.key_ok, step_key] }, 0] }, then: [{ return: [1] }] }
+            - if: { condition: { neq: [exit_code, 0] }, then: [{ return: [1] }] }
+            - if: { condition: { eq: [{ call: [<.has, step_key] }, 1] }, then: [{ return: [0] }] }
+            - decl: [layout, string, { call: [<.scratch, "keep"] }]
+            - decl: [code, i32, { call: [<.images.export_upper, upper, layout, step_key, <.arch] }]
+            - decl: [got, string, ""]
+            - if:
+                condition: { eq: [code, 0] }
+                then:
+                  - set: [got, { call: [<.registry.push, layout, "${<.repo}:${step_key}", "application/vnd.ufo.step.v1"] }]
+            - call: [io.remove_all, layout]
+            - if: { condition: { eq: [got.len, 0] }, then: [{ call: [log.warn, "ufo steps: ${step_key} not kept"] }, { return: [1] }] }
+            - call: [log.info, "ufo steps: ${step_key} kept in ${<.repo} (${got})"]
+            - return: [0]

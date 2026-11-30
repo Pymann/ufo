@@ -21,6 +21,7 @@
 # Remotes: clone, ls-remote, remote add, fetch, push (see remote.aiml).
 # Layers:  layer commit|apply|list|log|show|diff (see layercli.aiml).
 # Images:  image export-layers|export-dir|import|push|pull|record (see imagecli.aiml).
+# Steps:   step has|keep|restore <key> [<upper>] --registry <url> (see stepcli.aiml).
 
 - namespace: ufo.cli
 
@@ -31,6 +32,7 @@
 - import: "packwrite.aiml"
 - import: "remote.aiml"
 - import: "imagecli.aiml"
+- import: "stepcli.aiml"
 - import: "layercli.aiml"
 
 - class:
@@ -104,6 +106,13 @@
                   - set: [icli.args, <.args]
                   - set: [icli.git_dir, <.dir]
                   - return: [{ call: [icli.run, { +: [pos, 1] }] }]
+            # the step store (lib/kit/steps.aiml) needs no repository either
+            - if:
+                condition: { eq: [cmd, "step"] }
+                then:
+                  - decl: [scli, ptr<ufo.stepcli.StepCli>, { new: ufo.stepcli.StepCli }]
+                  - set: [scli.args, <.args]
+                  - return: [{ call: [scli.run, { +: [pos, 1] }] }]
             - if:
                 condition: { eq: [{ call: [<.open_repo] }, 0] }
                 then:

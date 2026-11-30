@@ -1,0 +1,95 @@
+# ufo.stepcli — `ufo step …`, the step store from the shell (doc/kit.md §6).
+#
+#   step has     <key>               --registry <url> [--repo <r>]   exit 0 = kept, 1 = not
+#   step keep    <key> <upper-dir>   --registry <url> [--repo <r>]
+#   step restore <key> <upper-dir>   --registry <url> [--repo <r>]   upper is replaced
+#
+# The same store cosmos' agents use (ufo.kit.KontorStepStore), so a shell
+# pipeline and a cosmos pipeline share their layers.  Token from
+# UFO_REGISTRY_TOKEN, never from the command line.
+- namespace: ufo.stepcli
+
+- import: "kit/steps.aiml"
+
+- class:
+    name: StepCli
+    members:
+      - [args, list<string>, null, { access: public }]
+      - [words, list<string>]
+      - [registry, string, ""]
+      - [repo, string, ""]
+    methods:
+      - def:
+          name: fail
+          args: [[message, string]]
+          return: i32
+          body:
+            - call: [log.error, "ufo step: ${message}"]
+            - return: [2]
+
+      - def:
+          name: word
+          args: [[pos, i32]]
+          return: string
+          body:
+            - if: { condition: { ge: [pos, <.words.len] }, then: [{ return: [""] }] }
+            - return: [{ call: [<.words.get, pos] }]
+
+      - def:
+          name: parse
+          static_off: ["str_cmp"]
+          args: [[first, i32]]
+          return: string
+          body:
+            - decl: [idx, i32, first]
+            - while:
+                condition: { lt: [idx, <.args.len] }
+                body:
+                  - decl: [flag, string, { call: [<.args.get, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if:
+                      condition: { eq: [{ call: [flag.starts_with, "--"] }, 1] }
+                      then:
+                        - if: { condition: { ge: [idx, <.args.len] }, then: [{ return: ["${flag} needs a value"] }] }
+                        - decl: [value, string, { call: [<.args.get, idx] }]
+                        - set: [idx, { +: [idx, 1] }]
+                        - if: { condition: { eq: [flag, "--registry"] }, then: [{ set: [<.registry, value] }], else: [
+                            { if: { condition: { eq: [flag, "--repo"] }, then: [{ set: [<.repo, value] }], else: [{ return: ["unknown option ${flag}"] }] } }
+                          ] }
+                      else:
+                        - call: [<.words.push, flag]
+            - return: [""]
+
+      - def:
+          name: run
+          static_off: ["str_cmp"]
+          args: [[pos, i32]]
+          return: i32
+          body:
+            - decl: [sub, string, ""]
+            - if: { condition: { lt: [pos, <.args.len] }, then: [{ set: [sub, { call: [<.args.get, pos] }] }] }
+            - decl: [err, string, { call: [<.parse, { +: [pos, 1] }] }]
+            - if: { condition: { gt: [err.len, 0] }, then: [{ return: [{ call: [<.fail, err] }] }] }
+            - if: { condition: { eq: [<.registry.len, 0] }, then: [{ return: [{ call: [<.fail, "usage: ufo step (has|keep|restore) <key> [<upper>] --registry <url> [--repo <r>]"] }] }] }
+            - decl: [key, string, { call: [<.word, 0] }]
+            - decl: [upper, string, { call: [<.word, 1] }]
+            - decl: [envm, map<string:string>, { call: [sys.env] }]
+            - decl: [token, string, ""]
+            - if: { condition: { eq: [{ call: [envm.contains, "UFO_REGISTRY_TOKEN"] }, 1] }, then: [{ set: [token, { call: [envm.get, "UFO_REGISTRY_TOKEN"] }] }] }
+            - decl: [tmp_root, string, "/tmp"]
+            - if: { condition: { eq: [{ call: [envm.contains, "TMPDIR"] }, 1] }, then: [{ set: [tmp_root, { call: [envm.get, "TMPDIR"] }] }] }
+            - decl: [work, string, "${tmp_root}/ufo-step-${{ call: [math.random_hex, 8] }}"]
+            - decl: [store, ptr<ufo.kit.KontorStepStore>, { new: ufo.kit.KontorStepStore }]
+            - call: [store.setup, <.registry, token, <.repo, work]
+            - decl: [code, i32, 2]
+            - if: { condition: { eq: [{ call: [store.key_ok, key] }, 0] }, then: [{ call: [io.remove_all, work] }, { return: [{ call: [<.fail, "a key is 64 lowercase hex, got '${key}'"] }] }] }
+            - if: { condition: { eq: [sub, "has"] }, then: [{ set: [code, { -: [1, { call: [store.has, key] }] }] }] }
+            - if:
+                condition: { and: [{ eq: [sub, "keep"] }, { gt: [upper.len, 0] }] }
+                then: [{ set: [code, { call: [store.keep, key, upper, 0] }] }]
+            - if:
+                condition: { and: [{ eq: [sub, "restore"] }, { gt: [upper.len, 0] }] }
+                then: [{ set: [code, { call: [store.restore, key, upper] }] }]
+            - call: [io.remove_all, work]
+            - if: { condition: { eq: [code, 2] }, then: [{ return: [{ call: [<.fail, "usage: ufo step (has|keep|restore) <key> [<upper>] --registry <url> [--repo <r>]"] }] }] }
+            - return: [code]

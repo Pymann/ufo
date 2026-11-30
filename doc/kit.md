@@ -195,6 +195,34 @@ command line), `--root` a `LayoutKit`; `--ref` defaults to `latest`, `--arch` to
 with a message otherwise.  The CLI holds only `ptr<ufo.kit.LayerKit>` — it is the
 first user of the contract.
 
+## 5a. The step store (`ufo.kit.StepStore`, `ufo step`)
+
+A step cache whose layers live in the registry, so every machine that reaches
+kontor shares them (cosmos keeps its cache on the agent's own disk otherwise,
+cosmos doc/spec/96 §96.6a).  `lib/kit/steps.aiml`, implementation
+`ufo.kit.KontorStepStore`; same four methods as `cosmos.cache.LayerStore`:
+
+| method | what happens |
+|---|---|
+| `has(key)` | `HEAD /v2/<repo>/manifests/<key>`; no bytes move |
+| `keep(key, upper, exit)` | only exit 0; the upper in overlay form (`export_upper`: whiteouts and opaque dirs as markers, an empty upper is fine) pushed as `<repo>:<key>`, artifact type `application/vnd.ufo.step.v1`; a key that is there is not pushed again |
+| `restore(key, upper)` | pull, then `import_upper` into the emptied upper: markers back as char devices 0:0 and `trusted.overlay.opaque=y` (`user.overlay.opaque` without privileges); a whiteout that cannot be made fails the restore, and the upper is left empty |
+| `exit_of(key)` | 0 when kept, else -1 |
+
+A key is 64 lowercase hex (it becomes a tag).  `<repo>` defaults to
+`ufo/steps`.  Files keep their mtimes (unless `SOURCE_DATE_EPOCH` is set), so a
+restored upper equals a `cp -a` of the kept one.  Blobs are shared: the same
+upper under two keys is stored and sent once.
+
+```
+ufo step has     <key>          --registry <url> [--repo <r>]   # exit 0 = kept
+ufo step keep    <key> <upper>  --registry <url> [--repo <r>]
+ufo step restore <key> <upper>  --registry <url> [--repo <r>]
+```
+
+Token from `UFO_REGISTRY_TOKEN`.  `tests/steps_kontor.sh` runs it against a live
+kontor (17 checks; whiteouts and opaque dirs only as root).
+
 ## 6. Tests
 
 | test | checks |

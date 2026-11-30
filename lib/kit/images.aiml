@@ -193,10 +193,43 @@
             - call: [notes.push, ""]
             - return: [{ call: [<.write_image, layout, blobs, notes, ref_name, arch] }]
 
+      # An overlayfs upper as a one-layer image, in overlay form (whiteouts and
+      # opaque dirs become markers).  Unlike export_dir an EMPTY upper is fine:
+      # a stage that changed nothing still has a result.  For the step store.
+      - def:
+          name: export_upper
+          args: [[upper, string], [layout, string], [ref_name, string], [arch, string]]
+          return: i32
+          body:
+            - if: { condition: { not: [{ call: [io.is_dir, upper] }] }, then: [{ return: [{ call: [<.fail, "${upper} is not a directory"] }] }] }
+            - decl: [blob, string, { call: [<.layer_blob, upper, layout, 1] }]
+            - if: { condition: { eq: [blob.len, 0] }, then: [{ return: [1] }] }
+            - decl: [blobs, list<string>]
+            - call: [blobs.push, blob]
+            - decl: [notes, list<string>]
+            - call: [notes.push, ""]
+            - return: [{ call: [<.write_image, layout, blobs, notes, ref_name, arch] }]
+
+      # The reverse of export_upper: the image's layers written into `upper` in
+      # the kernel's form (TarApplier upper mode).  `upper` should be empty.
+      - def:
+          name: import_upper
+          args: [[layout, string], [upper, string], [arch, string]]
+          return: i32
+          body:
+            - return: [{ call: [<.apply_image, layout, upper, arch, 1] }]
+
       - def:
           name: import_image
-          static_off: ["str_cmp"]
           args: [[layout, string], [rootfs, string], [arch, string]]
+          return: i32
+          body:
+            - return: [{ call: [<.apply_image, layout, rootfs, arch, 0] }]
+
+      - def:
+          name: apply_image
+          static_off: ["str_cmp"]
+          args: [[layout, string], [rootfs, string], [arch, string], [upper_mode, i32]]
           return: i32
           body:
             - decl: [lay, ptr<ufo.kit.Layout>, { call: [<.files] }]
@@ -207,6 +240,7 @@
             - call: [io.mkdir_all, rootfs]
             - call: [io.mkdir_all, <.work]
             - decl: [applier, ptr<ufo.kit.TarApplier>, { new: ufo.kit.TarApplier }]
+            - set: [applier.upper, upper_mode]
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, man.layers.len] }

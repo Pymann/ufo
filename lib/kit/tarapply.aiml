@@ -7,6 +7,14 @@
 # nodes and xattrs are applied when permitted (root / user namespace) and
 # otherwise skipped with one warning each.  Paths with `..` and writes through
 # a symlinked parent are refused.  Directory mtimes are set by `finish`.
+#
+# With `upper` = 1 the target is an overlayfs UPPER, not a rootfs (the step
+# store, lib/kit/steps.aiml): markers are not applied but written back in the
+# kernel's form — `.wh.<name>` becomes a char device 0:0 `<name>`, and
+# `.wh..wh..opq` the xattr trusted.overlay.opaque=y on its directory
+# (user.overlay.opaque where trusted.* is not permitted).  That is the reverse
+# of TarWriter's `overlay` = 1.  A whiteout that cannot be made (no mknod) is
+# an error: an upper without it would show what the stage deleted.
 - namespace: ufo.kit
 
 - import: "../tarlayer.aiml"
@@ -22,6 +30,7 @@
       - [devices, i32, 1]         # 0 after the first refused mknod
       - [dir_keys, list<string>]  # depth keys of the directories written
       - [dir_mtime, map<string:i64>]
+      - [upper, i32, 0, { access: public }]
     methods:
       # Applies the uncompressed layer tar `tar` onto `rootfs`.  0 or 1 (+ error).
       - def:
@@ -126,6 +135,31 @@
                   - decl: [gone, string, { call: [base.substr, 4] }]
                   - if: { condition: { eq: [par.len, 0] }, then: [{ call: [<.clear, { call: [<.at, gone] }] }], else: [{ call: [<.clear, { call: [<.at, "${par}/${gone}"] }] }] }
 
+      # Upper mode, pass 1: a marker back in the kernel's form.  0 / 1 (+ error).
+      - def:
+          name: upper_marker
+          static_off: ["str_cmp"]
+          args: [[rel, string], [base, string]]
+          return: i32
+          body:
+            - decl: [par, string, { call: [ufo.tarlayer.parent_of, rel] }]
+            - decl: [dir, string, { call: [<.at, par] }]
+            - call: [io.mkdir_all, dir]
+            - if:
+                condition: { eq: [base, ".wh..wh..opq"] }
+                then:
+                  - decl: [yes, buffer<u8>, { call: [bytes.from_string, "y"] }]
+                  - if: { condition: { eq: [{ call: [fsmeta.xattr_set, dir, "trusted.overlay.opaque", yes] }, 0] }, then: [{ return: [0] }] }
+                  - if: { condition: { eq: [{ call: [fsmeta.xattr_set, dir, "user.overlay.opaque", yes] }, 0] }, then: [{ return: [0] }] }
+                  - set: [<.error, "cannot mark ${dir} opaque (neither trusted.overlay nor user.overlay xattrs permitted)"]
+                  - return: [1]
+            - decl: [gone, string, { call: [base.substr, 4] }]
+            - decl: [full, string, "${dir}/${gone}"]
+            - if: { condition: { eq: [par.len, 0] }, then: [{ set: [full, { call: [<.at, gone] }] }] }
+            - call: [<.clear, full]
+            - if: { condition: { neq: [{ call: [fsmeta.mknod, full, 8192, 0, 0] }, 0] }, then: [{ set: [<.error, "cannot create the whiteout ${full} (mknod not permitted)"] }, { return: [1] }] }
+            - return: [0]
+
       - def:
           name: take
           static_off: ["str_cmp"]
@@ -141,6 +175,11 @@
                   - return: [0]
             - decl: [base, string, { call: [ufo.tarlayer.base_of, rel] }]
             - decl: [is_marker, i32, { call: [base.starts_with, ".wh."] }]
+            - if:
+                condition: { and: [{ eq: [<.upper, 1] }, { eq: [is_marker, 1] }] }
+                then:
+                  - if: { condition: { eq: [<.phase, 0] }, then: [{ return: [0] }] }
+                  - return: [{ call: [<.upper_marker, rel, base] }]
             - if:
                 condition: { eq: [<.phase, 0] }
                 then:
