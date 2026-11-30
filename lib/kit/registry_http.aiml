@@ -116,12 +116,16 @@
           args: [[layout, string], [repo, string], [hex, string]]
           return: i32
           body:
-            - decl: [lay, ptr<ufo.kit.Layout>, { call: [<.files] }]
-            - if: { condition: { eq: [{ call: [lay.verified, layout, hex] }, 0] }, then: [{ set: [<.error, lay.error] }, { return: [1] }] }
+            # HEAD first: a blob the registry has is neither sent nor read here.
+            # Hashing a layer of many GB just to learn that nothing has to move
+            # cost as long as the upload it avoided (F-B3).
             - decl: [none, list<string>]
             - call: [<.exchange, "HEAD", "/v2/${repo}/blobs/sha256:${hex}", none, "", ""]
             - if: { condition: { eq: [<.status, 200] }, then: [{ return: [0] }] }
             - if: { condition: { eq: [<.status, 0] }, then: [{ return: [1] }] }
+            # Only what goes out is checked against its name.
+            - decl: [lay, ptr<ufo.kit.Layout>, { call: [<.files] }]
+            - if: { condition: { eq: [{ call: [lay.verified, layout, hex] }, 0] }, then: [{ set: [<.error, lay.error] }, { return: [1] }] }
             - call: [<.exchange, "POST", "/v2/${repo}/blobs/uploads/", none, "", ""]
             - if: { condition: { eq: [{ call: [<.ok] }, 0] }, then: [{ return: [1] }] }
             - if: { condition: { eq: [<.location.len, 0] }, then: [{ set: [<.error, "POST /v2/${repo}/blobs/uploads/: no Location"] }, { return: [1] }] }
