@@ -27,13 +27,26 @@ check "committed as a layer" "${#VENV}" "40"
 # aiml spec/68 F68-94: a runtime with a wasm32/ directory next to it (the release layout,
 # a venv made from a venv) brings lib/wasm32/ along -- two more files, and only then.
 # aiml spec/68 §10: a newer compiler writes its version pin to lib/aiml.version as well.
-WANT="opt/aiml/bin/aiml,opt/aiml/env,"
-[ -f "$UPPER/opt/aiml/lib/aiml.version" ] && WANT="$WANT""opt/aiml/lib/aiml.version,"
-WANT="$WANT""opt/aiml/lib/aiml/aiml.packages.json,opt/aiml/lib/libaiml.so,"
+WANT="opt/aiml/bin/aiml
+opt/aiml/env
+opt/aiml/lib/aiml/aiml.packages.json
+opt/aiml/lib/libaiml.so"
+[ -f "$UPPER/opt/aiml/lib/aiml.version" ] && WANT="$WANT
+opt/aiml/lib/aiml.version"
 SRC_WASM="$(dirname "$(readlink -f "$AIML")")/../lib/wasm32"
 if [ -d "$SRC_WASM" ]; then
-  WANT="$WANT""opt/aiml/lib/wasm32/emsdk.version,opt/aiml/lib/wasm32/libaiml_wasm.a,"
+  WANT="$WANT
+opt/aiml/lib/wasm32/emsdk.version
+opt/aiml/lib/wasm32/libaiml_wasm.a"
 fi
+# aiml spec/68 F68-139: the libraries that come with the compiler (lib/aiml-builtin/, e.g.
+# @ui_test) are copied along when the runtime has them -- exactly the files it has.
+SRC_BUILTIN="$(dirname "$(readlink -f "$AIML")")/../lib/aiml-builtin"
+if [ -d "$SRC_BUILTIN" ]; then
+  WANT="$WANT
+$(cd "$SRC_BUILTIN/.." && find aiml-builtin -type f | sed 's|^|opt/aiml/lib/|')"
+fi
+WANT="$(printf '%s\n' "$WANT" | sort | tr '\n' ,)"
 check "the layer holds only the venv" "$(git -C "$R" ls-tree --name-only -r "$VENV" | grep -v '^\.ufo-attributes$' | sort | tr '\n' ,)" "$WANT"
 
 echo "checked out elsewhere"
