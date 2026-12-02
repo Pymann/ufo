@@ -13,6 +13,7 @@
 
 - import: "object.aiml"
 - import: "repo.aiml"
+- import: "packwrite.aiml"
 
 - class:
     name: Snapshotter
@@ -123,3 +124,111 @@
                               - if: { condition: { eq: [ent.mode, "100755"] }, then: [{ call: [io.set_exec, full, true] }] }
                         - set: [written, { +: [written, 1] }]
       - return: [written]
+
+# ── git's index ──────────────────────────────────────────────────────────────
+# A checkout that git itself can work in needs .git/index; without it
+# `git status` reports every file as deleted and untracked.  IndexWriter
+# writes index version 2 ("DIRC") for a tree: one entry per file, symlink and
+# gitlink, sorted by path bytes.  The stat fields (ctime, mtime, dev, ino,
+# uid, gid, size) stay 0, so git compares each file's content once and then
+# refreshes them itself (`git status`, `git update-index --refresh`).
+- class:
+    name: IndexWriter
+    members:
+      - [paths, list<string>, null]
+      - [modes, map<string:string>, null]
+      - [oids, map<string:string>, null]
+    methods:
+      - def:
+          name: collect
+          args: [[repo, ref<ufo.repo.Repository>], [tree_oid, string], [prefix, string]]
+          return: i32
+          body:
+            - decl: [raw, buffer<u8>, { call: [repo.read_raw, tree_oid] }]
+            - if: { condition: { neq: [{ call: [ufo.object.kind_of, raw] }, "tree"] }, then: [{ return: [-1] }] }
+            - decl: [entries, list<ufo.object.TreeEntry>, { call: [ufo.object.tree_decode, { call: [ufo.object.body_of, raw] }] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, entries.len] }
+                body:
+                  - decl: [ent, ufo.object.TreeEntry, { at: [entries, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - decl: [full, string, "${prefix}${ent.name}"]
+                  - if:
+                      condition: { eq: [ent.mode, "40000"] }
+                      then:
+                        - if: { condition: { neq: [{ call: [<.collect, repo, ent.oid, "${full}/"] }, 0] }, then: [{ return: [-1] }] }
+                      else:
+                        - call: [<.paths.push, full]
+                        - call: [<.modes.put, full, ent.mode]
+                        - call: [<.oids.put, full, ent.oid]
+            - return: [0]
+
+      # The 32-bit mode git keeps in the index for a tree entry's mode.
+      - def:
+          name: index_mode
+          static_off: ["str_cmp"]
+          args: [[mode, string]]
+          return: i64
+          body:
+            - if: { condition: { eq: [mode, "100755"] }, then: [{ return: [33261] }] }   # 0100755
+            - if: { condition: { eq: [mode, "120000"] }, then: [{ return: [40960] }] }   # 0120000
+            - if: { condition: { eq: [mode, "160000"] }, then: [{ return: [57344] }] }   # 0160000
+            - return: [33188]                                                            # 0100644
+
+      - def:
+          name: write
+          args: [[file_path, string]]
+          return: i32
+          body:
+            - call: [<.paths.sort]
+            - decl: [head, buffer<u8>, { call: [bytes.from_string, "DIRC"] }]
+            - set: [head, { call: [bytes.concat, head, { call: [bytes.from_be32, 2] }] }]
+            - set: [head, { call: [bytes.concat, head, { call: [bytes.from_be32, <.paths.len] }] }]
+            - if: { condition: { neq: [{ call: [io.write_file, file_path, head] }, 0] }, then: [{ return: [-1] }] }
+            - decl: [zero, buffer<u8>, { call: [bytes.from_be32, 0] }]
+            - decl: [stat_zero, buffer<u8>, { call: [bytes.concat, zero, zero] }]
+            - decl: [pair_zero, buffer<u8>, stat_zero]
+            - set: [stat_zero, { call: [bytes.concat, stat_zero, pair_zero] }]
+            - set: [stat_zero, { call: [bytes.concat, stat_zero, pair_zero] }]   # ctime s/ns, mtime s/ns, dev, ino: 6 × 0
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.paths.len] }
+                body:
+                  - decl: [one, string, { call: [<.paths.get, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - decl: [name, buffer<u8>, { call: [bytes.from_string, one] }]
+                  - decl: [flags, i32, name.len]
+                  - if: { condition: { gt: [flags, 4095] }, then: [{ set: [flags, 4095] }] }
+                  - decl: [entry, buffer<u8>, { call: [bytes.concat, stat_zero, { call: [bytes.from_be32, { call: [<.index_mode, { call: [<.modes.get, one] }] }] }] }]
+                  - set: [entry, { call: [bytes.concat, entry, zero] }]      # uid
+                  - set: [entry, { call: [bytes.concat, entry, zero] }]      # gid
+                  - set: [entry, { call: [bytes.concat, entry, zero] }]      # size
+                  - set: [entry, { call: [bytes.concat, entry, { call: [bytes.from_hex, { call: [<.oids.get, one] }] }] }]
+                  - set: [entry, { call: [bytes.concat, entry, { call: [bytes.from_u8, { shr: [flags, 8] }] }] }]
+                  - set: [entry, { call: [bytes.concat, entry, { call: [bytes.from_u8, { band: [flags, 255] }] }] }]
+                  - set: [entry, { call: [bytes.concat, entry, name] }]
+                  # 1 to 8 NULs, so that the entry's length is a multiple of 8
+                  - decl: [pad, i32, { -: [8, { band: [entry.len, 7] }] }]
+                  - while:
+                      condition: { gt: [pad, 0] }
+                      body:
+                        - set: [entry, { call: [bytes.concat, entry, { call: [bytes.from_u8, 0] }] }]
+                        - set: [pad, { -: [pad, 1] }]
+                  - if: { condition: { neq: [{ call: [ufo.packwrite.append, file_path, entry] }, 0] }, then: [{ return: [-1] }] }
+            - decl: [whole, buffer<u8>, { call: [bytes.read_file, file_path] }]
+            - return: [{ call: [ufo.packwrite.append, file_path, { call: [bytes.from_hex, { call: [hash.sha1, whole] }] }] }]
+
+# Writes <git dir>/index for tree `tree_oid` (see IndexWriter).  0 or -1.
+- def:
+    name: write_index
+    args: [[repo, ref<ufo.repo.Repository>], [tree_oid, string]]
+    return: i32
+    body:
+      - decl: [writer, ptr<ufo.worktree.IndexWriter>, { new: ufo.worktree.IndexWriter }]
+      - if: { condition: { neq: [{ call: [writer.collect, repo, tree_oid, ""] }, 0] }, then: [{ return: [-1] }] }
+      - decl: [lock, string, "${repo.git_dir}/index.lock"]
+      - if: { condition: { neq: [{ call: [writer.write, lock] }, 0] }, then: [{ call: [io.remove, lock] }, { return: [-1] }] }
+      - call: [io.rename, lock, "${repo.git_dir}/index"]
+      - if: { condition: { call: [io.exists, lock] }, then: [{ return: [-1] }] }
+      - return: [0]

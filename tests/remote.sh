@@ -27,6 +27,7 @@ git -C "$WORK/seed" tag v1
 git -C "$WORK/seed" update-ref refs/layers/demo/build HEAD~1
 git clone -q --bare "$WORK/seed" "$WORK/srv/source.git"
 git -C "$WORK/seed" push -q "$WORK/srv/source.git" refs/layers/demo/build
+git -C "$WORK/srv/source.git" update-ref refs/pull/1/head HEAD~2   # as GitHub has them
 git -C "$WORK/srv/source.git" gc -q
 git init -q --bare -b main "$WORK/srv/target.git"
 git -C "$WORK/srv/target.git" config http.receivepack true
@@ -44,6 +45,11 @@ check "clone: work tree" "$(md5sum < "$WORK/clone/data.txt")" "$(md5sum < "$WORK
 check "clone: tag" "$(git -C "$WORK/clone" rev-parse refs/tags/v1)" "$(git -C "$WORK/seed" rev-parse v1)"
 check "clone: layer ref" "$(git -C "$WORK/clone" rev-parse refs/layers/demo/build)" "$(git -C "$WORK/seed" rev-parse HEAD~1)"
 check "clone: git log" "$(git -C "$WORK/clone" log --format=%s | tr '\n' ,)" "c5,c4,c3,c2,c1,"
+check "clone: git status clean (index written)" "$(git -C "$WORK/clone" status --porcelain | wc -l)" "0"
+check "clone: refs/pull not fetched by default" "$(git -C "$WORK/clone" for-each-ref refs/pull | wc -l)" "0"
+check "clone: no scratch dir left" "$(ls -A "$WORK/clone/.git" | grep -c ufo-tmp)" "0"
+$UFO -C "$WORK/clone" fetch origin refs/pull/ > /dev/null 2>&1
+check "fetch refs/pull/ when asked" "$(git -C "$WORK/clone" rev-parse refs/pull/1/head)" "$(git -C "$WORK/seed" rev-parse HEAD~2)"
 # incremental fetch: only the new commit comes
 printf 'more\n' >> "$WORK/seed/data.txt"; git -C "$WORK/seed" commit -qam c6
 git -C "$WORK/seed" push -q "$WORK/srv/source.git" main

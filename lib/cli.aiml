@@ -42,6 +42,7 @@
       - [dir, string, "."]
       - [repo, shared<ufo.repo.Repository>, null]   # co-owned with LayerCli
       - [head_branch, string, ""]
+      - [tmp_dirs, list<string>, null]                # scratch dirs of remotes, removed after the command
     methods:
       # Collects argv (after the program name).
       - def:
@@ -84,6 +85,19 @@
 
       - def:
           name: run
+          return: i32
+          body:
+            - decl: [status, i32, { call: [<.run_command] }]
+            - decl: [tdx, i32, 0]
+            - while:
+                condition: { lt: [tdx, <.tmp_dirs.len] }
+                body:
+                  - call: [io.remove_all, { call: [<.tmp_dirs.get, tdx] }]
+                  - set: [tdx, { +: [tdx, 1] }]
+            - return: [status]
+
+      - def:
+          name: run_command
           static_off: ["str_cmp"]
           return: i32
           body:
@@ -471,6 +485,7 @@
             - decl: [tmp_dir, string, "/tmp/ufo-${{ call: [math.random_hex, 4] }}"]
             - if: { condition: { neq: [<.repo, null] }, then: [{ set: [tmp_dir, "${<.repo.git_dir}/ufo-tmp"] }] }
             - call: [peer.init, url, tmp_dir]
+            - call: [<.tmp_dirs.push, tmp_dir]
             - return: [peer]
 
       - def:
@@ -521,7 +536,7 @@
             - if: { condition: { eq: [{ call: [ref_name.starts_with, "refs/heads/"] }, 1] }, then: [{ return: ["refs/remotes/${remote_name}/${{ call: [ref_name.substr, 11] }}"] }] }
             - return: [ref_name]
 
-      # Fetches every ref of the remote (or those starting with the given prefixes).
+      # Fetches every ref of the remote except refs/pull/… (or those starting with the given prefixes).
       - def:
           name: do_fetch
           args: [[remote_name, string], [url, string], [prefixes, list<string>]]
@@ -548,6 +563,9 @@
                         - if: { condition: { eq: [{ call: [ent.name.starts_with, { call: [prefixes.get, pdx] }] }, 1] }, then: [{ set: [take, 1] }] }
                         - set: [pdx, { +: [pdx, 1] }]
                   - if: { condition: { eq: [{ call: [ent.name.starts_with, "refs/"] }, 0] }, then: [{ set: [take, 0] }] }
+                  # GitHub's read-only pull request refs (refs/pull/<n>/head|merge): git
+                  # does not fetch them by default either; name the prefix to get them.
+                  - if: { condition: { and: [{ eq: [prefixes.len, 0] }, { eq: [{ call: [ent.name.starts_with, "refs/pull/"] }, 1] }] }, then: [{ set: [take, 0] }] }
                   - if:
                       condition: { eq: [take, 1] }
                       then:
@@ -625,6 +643,7 @@
                   - call: [<.repo.update_ref, branch, tip]
                   - decl: [cmt, ufo.object.Commit, { call: [<.repo.read_commit, tip] }]
                   - decl: [written, i64, { call: [ufo.worktree.checkout, <.repo, cmt.tree, target] }]
+                  - if: { condition: { neq: [{ call: [ufo.worktree.write_index, <.repo, cmt.tree] }, 0] }, then: [{ return: [{ call: [<.fail, "could not write ${<.repo.git_dir}/index"] }] }] }
                   - print: ["checked out ${short} (${written} file(s))"]
             - return: [0]
 

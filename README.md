@@ -15,6 +15,9 @@ ufo writes what git reads, and reads what git writes:
   fast-forward are refused unless forced with `+`, and ref deletes work.
   Authentication uses `UFO_HTTP_TOKEN` (Bearer) or
   `UFO_HTTP_USER` + `UFO_HTTP_PASSWORD` (Basic).
+  Fetch takes every ref under `refs/` except GitHub's `refs/pull/…`
+  (name a prefix such as `refs/pull/` to get those), and `clone` writes
+  `.git/index`, so `git status` in a ufo clone is clean.
 - **Layers**: overlay upper directories go in as commits under
   `refs/layers/<pipeline>/<stage>`, and stacking them gives back a rootfs.
 
@@ -175,7 +178,7 @@ aiml venv /path/to/venv install ufo --git https://github.com/Pymann/ufo
 
 ```
 UFO=./ufo tests/interop.sh   # object store / packs against git (18 checks)
-UFO=./ufo tests/remote.sh    # smart HTTP against git http-backend (26 checks)
+UFO=./ufo tests/remote.sh    # smart HTTP against git http-backend (30 checks)
 UFO=./ufo tests/layer.sh     # layers against a real overlayfs mount (33 checks; root)
 UFO=./ufo AIML=aiml tests/venv_layer.sh   # the aiml venv (aiml spec/68) as a layer and back (8 checks)
 AIML_MEM_V3=1 aiml tests/test_object.aiml
