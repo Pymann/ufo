@@ -13,9 +13,9 @@ name: Upload probe
 #
 # Ein Layer über 1 GiB geht als ein einziger PUT: der Server braucht in
 # kontor.yaml limits.max_body_mb (und spool_max_mb, falls gesetzt) größer als
-# der Layer, sonst kommt 413.  Nach dem Löschen des Manifests bleibt der
-# Layer-Blob liegen, bis ein Retention-Lauf ihn wegräumt (24 h Schonfrist,
-# kontor FW-46).
+# der Layer, sonst kommt 413.  Das Löschen per Digest gibt Config, Layer und
+# Manifest sofort frei (kontor ab f11ba07); der letzte Schritt prüft das über
+# X-Kontor-Freed-Bytes und 404 auf jedem Blob.
 
 on:
   workflow_dispatch:
@@ -149,25 +149,51 @@ jobs:
           cmp "$RUNNER_TEMP/src/probe.bin" "$RUNNER_TEMP/root/probe.bin"
           echo "Rückweg über ufo identisch"
 
-      - name: Delete from kontor
+      - name: Delete from kontor and check the space is freed
         if: always() && !inputs.keep && env.KONTOR_BASE != ''
         run: |
           set -eu
-          # Per Digest löscht kontor das Manifest und jeden Tag darauf; ohne
-          # Digest (Push scheiterte vorher) nur den Tag, falls es ihn gibt.
-          ref="${PROBE_DIGEST:-$PROBE_TAG}"
+          if [ -z "${PROBE_DIGEST:-}" ]; then
+            # Push scheiterte vorher: höchstens der Tag ist da.
+            code=$(curl --silent ${KONTOR_CURL_CA:-} -o /dev/null -w '%{http_code}' \
+                        -H "Authorization: Bearer $KONTOR_TOKEN" \
+                        -X DELETE "$KONTOR_BASE/v2/$PROBE_REPO/manifests/$PROBE_TAG")
+            echo "kein Digest; DELETE des Tags: $code"
+            exit 0
+          fi
+          # Was das Manifest belegt: Config und Layer mit Größe.
+          curl --silent --show-error --fail ${KONTOR_CURL_CA:-} \
+               -H "Authorization: Bearer $KONTOR_TOKEN" \
+               -H "Accept: application/vnd.oci.image.manifest.v1+json" \
+               -o "$RUNNER_TEMP/manifest.json" "$KONTOR_BASE/v2/$PROBE_REPO/manifests/$PROBE_DIGEST"
+          jq -r '.config.digest, .layers[].digest' "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/blobs.txt"
+          need=$(jq '[.config.size] + [.layers[].size] | add' "$RUNNER_TEMP/manifest.json")
+          echo "Manifest belegt $need B in $(wc -l < "$RUNNER_TEMP/blobs.txt") Blobs"
+
+          # Per Digest: Manifest und Tags weg, nicht mehr referenzierte Blobs
+          # gibt kontor sofort frei und meldet die Bytes (X-Kontor-Freed-Bytes).
           code=$(curl --silent --show-error --max-time 300 ${KONTOR_CURL_CA:-} \
-                      -o "$RUNNER_TEMP/delete.out" -w '%{http_code}' \
+                      -o "$RUNNER_TEMP/delete.out" -D "$RUNNER_TEMP/delete.hdr" -w '%{http_code}' \
                       -H "Authorization: Bearer $KONTOR_TOKEN" \
-                      -X DELETE "$KONTOR_BASE/v2/$PROBE_REPO/manifests/$ref")
+                      -X DELETE "$KONTOR_BASE/v2/$PROBE_REPO/manifests/$PROBE_DIGEST")
           cat "$RUNNER_TEMP/delete.out" 2>/dev/null || true
-          case "$code" in
-            202) echo "gelöscht: $PROBE_REPO@$ref (Layer-Blob geht mit dem nächsten Retention-Lauf)" ;;
-            404) echo "nichts zu löschen (Push kam nicht an)" ;;
-            *)   echo "::error::DELETE antwortete $code"; exit 1 ;;
-          esac
+          [ "$code" = "202" ] || { echo "::error::DELETE antwortete $code"; exit 1; }
+          freed=$(grep -i '^x-kontor-freed-bytes:' "$RUNNER_TEMP/delete.hdr" | cut -d' ' -f2 | tr -d '\r')
+          echo "gelöscht: $PROBE_REPO@$PROBE_DIGEST, freigegeben: ${freed:-?} B"
+          if [ -z "$freed" ]; then
+            echo "::error::kontor meldet keine freigegebenen Bytes (älterer kontor ohne sofortiges Freigeben?)"; exit 1
+          fi
+          # Freigegeben werden auch die Manifest-Bytes, also mindestens Config + Layer.
+          [ "$freed" -ge "$need" ] || { echo "::error::nur $freed von $need B freigegeben (Blob noch referenziert oder von einem Push in Arbeit)"; exit 1; }
+
           code=$(curl --silent ${KONTOR_CURL_CA:-} -o /dev/null -w '%{http_code}' \
                       -H "Authorization: Bearer $KONTOR_TOKEN" \
                       -H "Accept: application/vnd.oci.image.manifest.v1+json" \
                       "$KONTOR_BASE/v2/$PROBE_REPO/manifests/$PROBE_TAG")
           [ "$code" = "404" ] || { echo "::error::Tag nach dem Löschen noch abrufbar ($code)"; exit 1; }
+          while read -r blob; do
+            code=$(curl --silent ${KONTOR_CURL_CA:-} -I -o /dev/null -w '%{http_code}' \
+                        -H "Authorization: Bearer $KONTOR_TOKEN" "$KONTOR_BASE/v2/$PROBE_REPO/blobs/$blob")
+            [ "$code" = "404" ] || { echo "::error::Blob $blob nach dem Löschen noch da ($code)"; exit 1; }
+          done < "$RUNNER_TEMP/blobs.txt"
+          echo "Platz frei: alle Blobs weg"
