@@ -62,7 +62,7 @@
             - while:
                 condition: { lt: [idx, listing.len] }
                 body:
-                  - decl: [item, path, { call: [listing.get, idx] }]
+                  - decl: [item, path, { at: [listing, idx] }]
                   - decl: [name, string, { call: [item.name] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [skipped, i32, 0]
@@ -160,8 +160,8 @@
                         - if: { condition: { neq: [{ call: [<.collect, repo, ent.oid, "${full}/"] }, 0] }, then: [{ return: [-1] }] }
                       else:
                         - call: [<.paths.push, full]
-                        - call: [<.modes.put, full, ent.mode]
-                        - call: [<.oids.put, full, ent.oid]
+                        - call: [<.modes.set, full, ent.mode]
+                        - call: [<.oids.set, full, ent.oid]
             - return: [0]
 
       # The 32-bit mode git keeps in the index for a tree entry's mode.
@@ -195,7 +195,7 @@
             - while:
                 condition: { lt: [idx, <.paths.len] }
                 body:
-                  - decl: [one, string, { call: [<.paths.get, idx] }]
+                  - decl: [one, string, { at: [<.paths, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [name, buffer<u8>, { call: [bytes.from_string, one] }]
                   - decl: [flags, i32, name.len]

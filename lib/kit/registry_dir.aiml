@@ -54,7 +54,7 @@
             - while:
                 condition: { lt: [idx, hexes.len] }
                 body:
-                  - if: { condition: { neq: [{ call: [lay.copy_blob, src, { call: [hexes.get, idx] }, dst] }, 0] }, then: [{ return: [lay.error] }] }
+                  - if: { condition: { neq: [{ call: [lay.copy_blob, src, { at: [hexes, idx] }, dst] }, 0] }, then: [{ return: [lay.error] }] }
                   - set: [idx, { +: [idx, 1] }]
             - call: [lay.write_index, dst, man_hex, { call: [io.file_size, { call: [lay.blob_path, dst, man_hex] }] }, ref_name, arch]
             - return: [""]

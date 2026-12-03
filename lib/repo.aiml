@@ -27,7 +27,7 @@
           condition: { lt: [idx, { -: [parts.len, 1] }] }
           body:
             - if: { condition: { gt: [idx, 0] }, then: [{ set: [out, "${out}/"] }] }
-            - set: [out, "${out}${{ call: [parts.get, idx] }}"]
+            - set: [out, "${out}${{ at: [parts, idx] }}"]
             - set: [idx, { +: [idx, 1] }]
       - return: [out]
 
@@ -155,7 +155,7 @@
                   - while:
                       condition: { lt: [idx, entries.len] }
                       body:
-                        - decl: [entry, path, { call: [entries.get, idx] }]
+                        - decl: [entry, path, { at: [entries, idx] }]
                         - decl: [fname, string, { call: [entry.name] }]
                         - if:
                             condition: { eq: [{ call: [fname.ends_with, ".idx"] }, 1] }
@@ -167,7 +167,7 @@
                   - while:
                       condition: { lt: [ndx, names.len] }
                       body:
-                        - call: [fresh.add, { call: [names.get, ndx] }]
+                        - call: [fresh.add, { at: [names, ndx] }]
                         - set: [ndx, { +: [ndx, 1] }]
             - set: [<.packs, fresh]
 
@@ -343,7 +343,7 @@
                               - if:
                                   condition: { eq: [cmt.parents.len, 0] }
                                   then: [{ set: [oid, ""] }]
-                                  else: [{ set: [oid, { call: [cmt.parents.get, 0] }] }]
+                                  else: [{ set: [oid, { at: [cmt.parents, 0] }] }]
                               - set: [step, { +: [step, 1] }]
                       else:
                         - if:
@@ -353,7 +353,7 @@
                               - if:
                                   condition: { lt: [cmt.parents.len, count] }
                                   then: [{ set: [oid, ""] }]
-                                  else: [{ set: [oid, { call: [cmt.parents.get, { -: [count, 1] }] }] }]
+                                  else: [{ set: [oid, { at: [cmt.parents, { -: [count, 1] }] }] }]
             - return: [oid]
 
       # Object at `rel_path` below a commit or tree ("" when absent).
@@ -374,7 +374,7 @@
             - while:
                 condition: { and: [{ lt: [pdx, parts.len] }, { eq: [oid.len, 40] }] }
                 body:
-                  - decl: [want, string, { call: [parts.get, pdx] }]
+                  - decl: [want, string, { at: [parts, pdx] }]
                   - set: [pdx, { +: [pdx, 1] }]
                   - decl: [entries, list<ufo.object.TreeEntry>, { call: [<.read_tree, oid] }]
                   - decl: [found, string, ""]
@@ -410,7 +410,7 @@
             - while:
                 condition: { lt: [idx, lines.len] }
                 body:
-                  - decl: [line, string, { call: [lines.get, idx] }]
+                  - decl: [line, string, { at: [lines, idx] }]
                   - if:
                       condition: { and: [{ gt: [line.len, 41] }, { and: [{ eq: [{ call: [line.starts_with, "#"] }, 0] }, { eq: [{ call: [line.starts_with, "^"] }, 0] }] }] }
                       then:
@@ -464,7 +464,7 @@
                 body:
                   - decl: [loose, ufo.repo.RefEntry, { at: [<.scanned, ldx] }]
                   - call: [names.push, loose.name]
-                  - call: [by_name.put, loose.name, loose.oid]
+                  - call: [by_name.set, loose.name, loose.oid]
                   - set: [ldx, { +: [ldx, 1] }]
             - decl: [packed, list<ufo.repo.RefEntry>, { call: [<.packed_refs] }]
             - decl: [pdx, i32, 0]
@@ -473,10 +473,10 @@
                 body:
                   - decl: [one, ufo.repo.RefEntry, { at: [packed, pdx] }]
                   - if:
-                      condition: { and: [{ eq: [{ call: [one.name.starts_with, prefix] }, 1] }, { eq: [{ call: [by_name.contains, one.name] }, 0] }] }
+                      condition: { and: [{ eq: [{ call: [one.name.starts_with, prefix] }, 1] }, { eq: [{ call: [by_name.has, one.name] }, 0] }] }
                       then:
                         - call: [names.push, one.name]
-                        - call: [by_name.put, one.name, one.oid]
+                        - call: [by_name.set, one.name, one.oid]
                   - set: [pdx, { +: [pdx, 1] }]
             - call: [names.sort]
             - decl: [out, list<ufo.repo.RefEntry>]
@@ -485,7 +485,7 @@
                 condition: { lt: [ndx, names.len] }
                 body:
                   - decl: [ent, ufo.repo.RefEntry]
-                  - set: [ent.name, { call: [names.get, ndx] }]
+                  - set: [ent.name, { at: [names, ndx] }]
                   - set: [ent.oid, { call: [by_name.get, ent.name] }]
                   - call: [out.push, ent]
                   - set: [ndx, { +: [ndx, 1] }]
@@ -502,7 +502,7 @@
             - while:
                 condition: { lt: [idx, entries.len] }
                 body:
-                  - decl: [entry, path, { call: [entries.get, idx] }]
+                  - decl: [entry, path, { at: [entries, idx] }]
                   - decl: [fname, string, { call: [entry.name] }]
                   - decl: [child, string, "${rel}/${fname}"]
                   - if:

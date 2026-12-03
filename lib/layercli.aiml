@@ -35,7 +35,7 @@
           return: string
           body:
             - if: { condition: { ge: [pos, <.args.len] }, then: [{ return: [""] }] }
-            - return: [{ call: [<.args.get, pos] }]
+            - return: [{ at: [<.args, pos] }]
 
       - def:
           name: fail
@@ -116,7 +116,7 @@
             - while:
                 condition: { lt: [bdx, meta.bases.len] }
                 body:
-                  - decl: [base, string, { call: [meta.bases.get, bdx] }]
+                  - decl: [base, string, { at: [meta.bases, bdx] }]
                   - if: { condition: { neq: [base.len, 40] }, then: [{ return: [{ call: [<.fail, "commit: unknown --base layer"] }] }] }
                   - set: [bdx, { +: [bdx, 1] }]
             - decl: [scan, ptr<ufo.layer.Scanner>, { new: ufo.layer.Scanner }]
@@ -153,7 +153,7 @@
             - while:
                 condition: { lt: [ldx, layers.len] }
                 body:
-                  - decl: [name, string, { call: [layers.get, ldx] }]
+                  - decl: [name, string, { at: [layers, ldx] }]
                   - set: [ldx, { +: [ldx, 1] }]
                   - decl: [oid, string, { call: [<.rev, name] }]
                   - if: { condition: { neq: [oid.len, 40] }, then: [{ return: [{ call: [<.fail, "unknown layer ${name}"] }] }] }
@@ -207,7 +207,7 @@
                         - if:
                             condition: { eq: [cmt.parents.len, 0] }
                             then: [{ set: [oid, ""] }]
-                            else: [{ set: [oid, { call: [cmt.parents.get, 0] }] }]
+                            else: [{ set: [oid, { at: [cmt.parents, 0] }] }]
             - return: [0]
 
       - def:
@@ -222,7 +222,7 @@
             - if: { condition: { eq: [cmt.valid, 0] }, then: [{ return: [{ call: [<.fail, "${name} is not a layer commit"] }] }] }
             - print: ["layer    ${oid}"]
             - print: ["tree     ${cmt.tree}"]
-            - if: { condition: { gt: [cmt.parents.len, 0] }, then: [{ print: ["previous ${{ call: [cmt.parents.get, 0] }}"] }] }
+            - if: { condition: { gt: [cmt.parents.len, 0] }, then: [{ print: ["previous ${{ at: [cmt.parents, 0] }}"] }] }
             - decl: [tr_pipeline, string, { call: [ufo.layer.trailer, cmt.message, "Ufo-Pipeline"] }]
             - print: ["pipeline ${tr_pipeline}"]
             - decl: [tr_stage, string, { call: [ufo.layer.trailer, cmt.message, "Ufo-Stage"] }]
@@ -238,14 +238,14 @@
             - while:
                 condition: { lt: [idx, binds.len] }
                 body:
-                  - print: ["binding  ${{ call: [binds.get, idx] }}"]
+                  - print: ["binding  ${{ at: [binds, idx] }}"]
                   - set: [idx, { +: [idx, 1] }]
             - decl: [bases, list<string>, { call: [ufo.layer.trailers, cmt.message, "Ufo-Base"] }]
             - set: [idx, 0]
             - while:
                 condition: { lt: [idx, bases.len] }
                 body:
-                  - print: ["base     ${{ call: [bases.get, idx] }}"]
+                  - print: ["base     ${{ at: [bases, idx] }}"]
                   - set: [idx, { +: [idx, 1] }]
             - decl: [dif, ptr<ufo.layerdiff.Differ>, { new: ufo.layerdiff.Differ }]
             - decl: [lines, list<string>, { call: [dif.run, <.repo, "", cmt.tree] }]
@@ -257,7 +257,7 @@
             - while:
                 condition: { lt: [idx, lines.len] }
                 body:
-                  - decl: [line, string, { call: [lines.get, idx] }]
+                  - decl: [line, string, { at: [lines, idx] }]
                   - if: { condition: { eq: [{ call: [line.starts_with, "A "] }, 1] }, then: [{ set: [added, { +: [added, 1] }] }] }
                   - if: { condition: { eq: [{ call: [line.starts_with, "W "] }, 1] }, then: [{ set: [wouts, { +: [wouts, 1] }] }] }
                   - if: { condition: { eq: [{ call: [line.starts_with, "O "] }, 1] }, then: [{ set: [opqs, { +: [opqs, 1] }] }] }
@@ -293,6 +293,6 @@
             - while:
                 condition: { lt: [idx, lines.len] }
                 body:
-                  - print: ["${{ call: [lines.get, idx] }}"]
+                  - print: ["${{ at: [lines, idx] }}"]
                   - set: [idx, { +: [idx, 1] }]
             - return: [0]

@@ -88,7 +88,7 @@
             - while:
                 condition: { lt: [pdx, parts.len] }
                 body:
-                  - decl: [part, string, { call: [parts.get, pdx] }]
+                  - decl: [part, string, { at: [parts, pdx] }]
                   - set: [pdx, { +: [pdx, 1] }]
                   - if: { condition: { or: [{ eq: [part.len, 0] }, { or: [{ eq: [part, "."] }, { eq: [part, ".."] }] }] }, then: [{ return: [{ call: [<.bad, "${text}: invalid repository"] }] }] }
                   - if: { condition: { eq: [{ call: [<.only, part, lower] }, 0] }, then: [{ return: [{ call: [<.bad, "${text}: invalid repository (lowercase a-z 0-9 . _ - /)"] }] }] }

@@ -71,17 +71,17 @@
             - if: { condition: { eq: [{ call: [target.starts_with, "/"] }, 1] }, then: [{ set: [full, "${<.base}${target}"] }] }
             - decl: [dest, url, { call: [http.parse_url, full] }]
             - decl: [client, http_client_handle, { call: [http.new_request, method, dest] }]
-            - call: [client.headers.put, "User-Agent", "ufo/0.1"]
-            - if: { condition: { gt: [<.token.len, 0] }, then: [{ call: [client.headers.put, "Authorization", "Bearer ${<.token}"] }] }
+            - call: [client.headers.set, "User-Agent", "ufo/0.1"]
+            - if: { condition: { gt: [<.token.len, 0] }, then: [{ call: [client.headers.set, "Authorization", "Bearer ${<.token}"] }] }
             # "Name: value" lines
             - decl: [idx, i32, 0]
             - while:
                 condition: { lt: [idx, headers.len] }
                 body:
-                  - decl: [line, string, { call: [headers.get, idx] }]
+                  - decl: [line, string, { at: [headers, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [cut, i32, { call: [line.index_of, ": "] }]
-                  - if: { condition: { gt: [cut, 0] }, then: [{ call: [client.headers.put, { call: [line.substr, 0, cut] }, { call: [line.substr, { +: [cut, 2] }] }] }] }
+                  - if: { condition: { gt: [cut, 0] }, then: [{ call: [client.headers.set, { call: [line.substr, 0, cut] }, { call: [line.substr, { +: [cut, 2] }] }] }] }
             - set: [client.timeout, 600000]
             - if: { condition: { gt: [body_file.len, 0] }, then: [{ set: [client.body_file, body_file] }] }
             - decl: [answer, http_response_handle, { call: [client.send] }]
@@ -93,9 +93,9 @@
                   - return: [0]
             - set: [<.status, { call: [answer.status] }]
             - decl: [got, map<string:string>, answer.headers]
-            - if: { condition: { eq: [{ call: [got.contains, "location"] }, 1] }, then: [{ set: [<.location, { call: [got.get, "location"] }] }] }
-            - if: { condition: { eq: [{ call: [got.contains, "content-type"] }, 1] }, then: [{ set: [<.content_type, { call: [got.get, "content-type"] }] }] }
-            - if: { condition: { eq: [{ call: [got.contains, "docker-content-digest"] }, 1] }, then: [{ set: [<.reported, { call: [got.get, "docker-content-digest"] }] }] }
+            - if: { condition: { eq: [{ call: [got.has, "location"] }, 1] }, then: [{ set: [<.location, { call: [got.get, "location"] }] }] }
+            - if: { condition: { eq: [{ call: [got.has, "content-type"] }, 1] }, then: [{ set: [<.content_type, { call: [got.get, "content-type"] }] }] }
+            - if: { condition: { eq: [{ call: [got.has, "docker-content-digest"] }, 1] }, then: [{ set: [<.reported, { call: [got.get, "docker-content-digest"] }] }] }
             - decl: [saved, i32, 0]
             - if: { condition: { and: [{ gt: [save_as.len, 0] }, { and: [{ ge: [<.status, 200] }, { lt: [<.status, 300] }] }] }, then: [{ set: [saved, { call: [answer.save_to, save_as] }] }] }
             - call: [answer.free]
@@ -160,7 +160,7 @@
             - while:
                 condition: { lt: [idx, hexes.len] }
                 body:
-                  - if: { condition: { neq: [{ call: [<.put_blob, layout, ref.repo, { call: [hexes.get, idx] }] }, 0] }, then: [{ return: [{ call: [<.fail, <.error] }] }] }
+                  - if: { condition: { neq: [{ call: [<.put_blob, layout, ref.repo, { at: [hexes, idx] }] }, 0] }, then: [{ return: [{ call: [<.fail, <.error] }] }] }
                   - set: [idx, { +: [idx, 1] }]
             - decl: [heads, list<string>]
             - call: [heads.push, "Content-Type: ${man.mediaType}"]
@@ -249,13 +249,13 @@
             - while:
                 condition: { lt: [idx, hexes.len] }
                 body:
-                  - if: { condition: { neq: [{ call: [<.get_blob, ref.repo, { call: [hexes.get, idx] }, layout] }, 0] }, then: [{ return: [{ call: [<.fail, <.error] }] }] }
+                  - if: { condition: { neq: [{ call: [<.get_blob, ref.repo, { at: [hexes, idx] }, layout] }, 0] }, then: [{ return: [{ call: [<.fail, <.error] }] }] }
                   - set: [idx, { +: [idx, 1] }]
             - if:
                 condition: { eq: [arch.len, 0] }
                 then:
                   # the config says which platform the image is for
-                  - decl: [cfg, ufo.kit.KitImgCfg, { call: [sys.deserialize, { call: [io.read_file, { call: [lay.blob_path, layout, { call: [hexes.get, 0] }] }] }, "ufo.kit.KitImgCfg"] }]
+                  - decl: [cfg, ufo.kit.KitImgCfg, { call: [sys.deserialize, { call: [io.read_file, { call: [lay.blob_path, layout, { at: [hexes, 0] }] }] }, "ufo.kit.KitImgCfg"] }]
                   - set: [arch, cfg.architecture]
             - call: [lay.write_index, layout, man_hex, { call: [io.file_size, { call: [lay.blob_path, layout, man_hex] }] }, ref.tag, arch]
             - return: ["sha256:${man_hex}"]

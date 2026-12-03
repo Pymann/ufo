@@ -1,4 +1,4 @@
 # aiml packages ufo imports (`- import: "@<name>/…"`, aiml spec/21 §3.1),
 # installed into the venv by setup-aiml.sh: <name> <git url> <commit>.
 # The commit is the pin; raise it on purpose.
-kontor https://github.com/Pymann/kontor 5d5461807ce0be89b084843b0b693d98dc3d610b
+kontor https://github.com/Pymann/kontor f627d458881e751eb5d5dcc5a1f85af4c4f11be1

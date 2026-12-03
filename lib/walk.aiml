@@ -42,8 +42,8 @@
           return: i32
           body:
             - if: { condition: { neq: [oid.len, 40] }, then: [{ return: [0] }] }
-            - if: { condition: { eq: [{ call: [<.seen.contains, oid] }, 1] }, then: [{ return: [0] }] }
-            - call: [<.seen.put, oid, 1]
+            - if: { condition: { eq: [{ call: [<.seen.has, oid] }, 1] }, then: [{ return: [0] }] }
+            - call: [<.seen.set, oid, 1]
             - return: [1]
 
       # Iterative walk with an explicit stack (deep histories would overflow recursion).
@@ -57,12 +57,12 @@
             - while:
                 condition: { lt: [tdx, tips.len] }
                 body:
-                  - call: [stack.push, { call: [tips.get, tdx] }]
+                  - call: [stack.push, { at: [tips, tdx] }]
                   - set: [tdx, { +: [tdx, 1] }]
             - while:
                 condition: { gt: [stack.len, 0] }
                 body:
-                  - decl: [oid, string, { call: [stack.get, { -: [stack.len, 1] }] }]
+                  - decl: [oid, string, { at: [stack, { -: [stack.len, 1] }] }]
                   - call: [stack.remove, { -: [stack.len, 1] }]
                   - if:
                       condition: { eq: [{ call: [<.visit, oid] }, 1] }
@@ -80,7 +80,7 @@
                               - while:
                                   condition: { lt: [pdx, cmt.parents.len] }
                                   body:
-                                    - call: [stack.push, { call: [cmt.parents.get, pdx] }]
+                                    - call: [stack.push, { at: [cmt.parents, pdx] }]
                                     - set: [pdx, { +: [pdx, 1] }]
                         - if:
                             condition: { eq: [kind, "tree"] }
@@ -113,18 +113,18 @@
       - while:
           condition: { lt: [head, queue.len] }
           body:
-            - decl: [oid, string, { call: [queue.get, head] }]
+            - decl: [oid, string, { at: [queue, head] }]
             - set: [head, { +: [head, 1] }]
             - if:
-                condition: { eq: [{ call: [seen.contains, oid] }, 0] }
+                condition: { eq: [{ call: [seen.has, oid] }, 0] }
                 then:
-                  - call: [seen.put, oid, 1]
+                  - call: [seen.set, oid, 1]
                   - if: { condition: { eq: [oid, ancestor] }, then: [{ return: [1] }] }
                   - decl: [cmt, ufo.object.Commit, { call: [repo.read_commit, oid] }]
                   - decl: [pdx, i32, 0]
                   - while:
                       condition: { lt: [pdx, cmt.parents.len] }
                       body:
-                        - call: [queue.push, { call: [cmt.parents.get, pdx] }]
+                        - call: [queue.push, { at: [cmt.parents, pdx] }]
                         - set: [pdx, { +: [pdx, 1] }]
       - return: [0]

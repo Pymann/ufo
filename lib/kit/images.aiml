@@ -45,7 +45,7 @@
           return: i64
           body:
             - decl: [envm, map<string:string>, { call: [sys.env] }]
-            - if: { condition: { eq: [{ call: [envm.contains, "SOURCE_DATE_EPOCH"] }, 0] }, then: [{ return: [-1] }] }
+            - if: { condition: { eq: [{ call: [envm.has, "SOURCE_DATE_EPOCH"] }, 0] }, then: [{ return: [-1] }] }
             - decl: [raw, string, { call: [envm.get, "SOURCE_DATE_EPOCH"] }]
             - decl: [text, string, { call: [raw.trim] }]
             - if: { condition: { eq: [text.len, 0] }, then: [{ return: [-1] }] }
@@ -100,7 +100,7 @@
             - while:
                 condition: { lt: [idx, rows.len] }
                 body:
-                  - decl: [row, string, { call: [rows.get, idx] }]
+                  - decl: [row, string, { at: [rows, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [cut, i32, { call: [row.index_of, "="] }]
                   - if:
@@ -124,18 +124,18 @@
             - while:
                 condition: { lt: [idx, blobs.len] }
                 body:
-                  - decl: [line, string, { call: [blobs.get, idx] }]
+                  - decl: [line, string, { at: [blobs, idx] }]
                   - decl: [parts, list<string>, { call: [line.split, " "] }]
-                  - decl: [note, string, { call: [notes.get, idx] }]
+                  - decl: [note, string, { at: [notes, idx] }]
                   - decl: [keys, list<string>, ["digest", "mediaType", "size"]]
                   - decl: [vals, list<string>]
-                  - call: [vals.push, { call: [ufo.kit.jstr, "sha256:${{ call: [parts.get, 0] }}"] }]
+                  - call: [vals.push, { call: [ufo.kit.jstr, "sha256:${{ at: [parts, 0] }}"] }]
                   - call: [vals.push, { call: [ufo.kit.jstr, "application/vnd.oci.image.layer.v1.tar+gzip"] }]
-                  - call: [vals.push, { call: [parts.get, 1] }]
+                  - call: [vals.push, { at: [parts, 1] }]
                   - if: { condition: { gt: [note.len, 0] }, then: [{ call: [keys.push, "annotations"] }, { call: [vals.push, note] }] }
                   - if: { condition: { gt: [idx, 0] }, then: [{ set: [descs, "${descs},"] }, { set: [diffs, "${diffs},"] }] }
                   - set: [descs, "${descs}${{ call: [ufo.kit.jobject, keys, vals] }}"]
-                  - decl: [diff_hex, string, { call: [parts.get, 2] }]
+                  - decl: [diff_hex, string, { at: [parts, 2] }]
                   - decl: [diff_id, string, { call: [ufo.kit.jstr, "sha256:${diff_hex}"] }]
                   - set: [diffs, "${diffs}${diff_id}"]
                   - set: [idx, { +: [idx, 1] }]

@@ -67,7 +67,7 @@
                 condition: { lt: [idx, olds.len] }
                 body:
                   - decl: [prior, ufo.object.TreeEntry, { at: [olds, idx] }]
-                  - call: [old_at.put, prior.name, idx]
+                  - call: [old_at.set, prior.name, idx]
                   - set: [idx, { +: [idx, 1] }]
             - decl: [new_at, map<string:i32>]
             - set: [idx, 0]
@@ -75,10 +75,10 @@
                 condition: { lt: [idx, news.len] }
                 body:
                   - decl: [one, ufo.object.TreeEntry, { at: [news, idx] }]
-                  - call: [new_at.put, one.name, idx]
+                  - call: [new_at.set, one.name, idx]
                   - set: [idx, { +: [idx, 1] }]
                   - if:
-                      condition: { eq: [{ call: [old_at.contains, one.name] }, 0] }
+                      condition: { eq: [{ call: [old_at.has, one.name] }, 0] }
                       then:
                         - call: [<.emit, repo, "A", one, prefix]
                       else:
@@ -105,7 +105,7 @@
                 body:
                   - decl: [gone, ufo.object.TreeEntry, { at: [olds, idx] }]
                   - set: [idx, { +: [idx, 1] }]
-                  - if: { condition: { eq: [{ call: [new_at.contains, gone.name] }, 0] }, then: [{ call: [<.emit, repo, "D", gone, prefix] }] }
+                  - if: { condition: { eq: [{ call: [new_at.has, gone.name] }, 0] }, then: [{ call: [<.emit, repo, "D", gone, prefix] }] }
 
       # Paths, then attributes ("" tree = empty layer).
       - def:
@@ -125,27 +125,27 @@
             - while:
                 condition: { lt: [idx, olds.len] }
                 body:
-                  - call: [old_set.put, { call: [olds.get, idx] }, 1]
+                  - call: [old_set.set, { at: [olds, idx] }, 1]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:
                 condition: { lt: [idx, news.len] }
                 body:
-                  - call: [new_set.put, { call: [news.get, idx] }, 1]
+                  - call: [new_set.set, { at: [news, idx] }, 1]
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:
                 condition: { lt: [idx, olds.len] }
                 body:
-                  - decl: [line, string, { call: [olds.get, idx] }]
-                  - if: { condition: { eq: [{ call: [new_set.contains, line] }, 0] }, then: [{ call: [<.lines.push, "-a ${line}"] }] }
+                  - decl: [line, string, { at: [olds, idx] }]
+                  - if: { condition: { eq: [{ call: [new_set.has, line] }, 0] }, then: [{ call: [<.lines.push, "-a ${line}"] }] }
                   - set: [idx, { +: [idx, 1] }]
             - set: [idx, 0]
             - while:
                 condition: { lt: [idx, news.len] }
                 body:
-                  - decl: [line, string, { call: [news.get, idx] }]
-                  - if: { condition: { eq: [{ call: [old_set.contains, line] }, 0] }, then: [{ call: [<.lines.push, "+a ${line}"] }] }
+                  - decl: [line, string, { at: [news, idx] }]
+                  - if: { condition: { eq: [{ call: [old_set.has, line] }, 0] }, then: [{ call: [<.lines.push, "+a ${line}"] }] }
                   - set: [idx, { +: [idx, 1] }]
             - return: [<.lines]
 
@@ -164,7 +164,7 @@
             - while:
                 condition: { lt: [idx, all.len] }
                 body:
-                  - decl: [line, string, { call: [all.get, idx] }]
+                  - decl: [line, string, { at: [all, idx] }]
                   - if: { condition: { gt: [line.len, 0] }, then: [{ call: [out.push, line] }] }
                   - set: [idx, { +: [idx, 1] }]
             - return: [out]

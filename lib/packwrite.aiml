@@ -108,10 +108,10 @@
           args: [[num, i32]]
           return: buffer<u8>
           body:
-            - decl: [have, buffer<u8>, { call: [<.raws.get, num] }]
+            - decl: [have, buffer<u8>, { at: [<.raws, num] }]
             - if: { condition: { gt: [have.len, 0] }, then: [{ return: [have] }] }
             - decl: [empty, buffer<u8>, { call: [bytes.from_string, ""] }]
-            - decl: [offset, i64, { call: [<.offsets.get, num] }]
+            - decl: [offset, i64, { at: [<.offsets, num] }]
             - decl: [ent, ufo.pack.Entry, { call: [ufo.pack.parse_entry, <.data, offset] }]
             - decl: [inflated, buffer<u8>, { call: [bytes.zlib_at, <.data, ent.data_off] }]
             - decl: [raw, buffer<u8>]
@@ -125,9 +125,9 @@
                       condition: { eq: [ent.kind, 6] }
                       then:
                         - decl: [okey, string, "${ent.base_off}"]
-                        - if: { condition: { eq: [{ call: [<.by_offset.contains, okey] }, 1] }, then: [{ set: [base_num, { call: [<.by_offset.get, okey] }] }] }
+                        - if: { condition: { eq: [{ call: [<.by_offset.has, okey] }, 1] }, then: [{ set: [base_num, { call: [<.by_offset.get, okey] }] }] }
                       else:
-                        - if: { condition: { eq: [{ call: [<.by_oid.contains, ent.base_oid] }, 1] }, then: [{ set: [base_num, { call: [<.by_oid.get, ent.base_oid] }] }] }
+                        - if: { condition: { eq: [{ call: [<.by_oid.has, ent.base_oid] }, 1] }, then: [{ set: [base_num, { call: [<.by_oid.get, ent.base_oid] }] }] }
                   - if: { condition: { lt: [base_num, 0] }, then: [{ return: [empty] }] }
                   - decl: [base_raw, buffer<u8>, { call: [<.raw_of, base_num] }]
                   - if: { condition: { eq: [base_raw.len, 0] }, then: [{ return: [empty] }] }
@@ -136,7 +136,7 @@
             - idx: [<.raws, num, raw]
             - decl: [oid, string, { call: [hash.sha1, raw] }]
             - idx: [<.oids, num, oid]
-            - call: [<.by_oid.put, oid, num]
+            - call: [<.by_oid.set, oid, num]
             - return: [raw]
 
       # Indexes <base>.pack into <base>.idx.  Returns the pack checksum or "".
@@ -172,7 +172,7 @@
                   - call: [<.crcs.push, { call: [bytes.crc32, <.data, pos, { -: [next, pos] }] }]
                   - call: [<.oids.push, ""]
                   - call: [<.raws.push, empty]
-                  - call: [<.by_offset.put, "${pos}", num]
+                  - call: [<.by_offset.set, "${pos}", num]
                   - set: [pos, next]
                   - set: [num, { +: [num, 1] }]
             - if: { condition: { neq: [pos, trailer_at] }, then: [{ set: [<.problem, "trailing bytes after the last entry"] }, { return: [""] }] }
@@ -189,7 +189,7 @@
                   - while:
                       condition: { lt: [rdx, count] }
                       body:
-                        - decl: [known, string, { call: [<.oids.get, rdx] }]
+                        - decl: [known, string, { at: [<.oids, rdx] }]
                         - if:
                             condition: { eq: [known.len, 0] }
                             then:
@@ -209,7 +209,7 @@
             - while:
                 condition: { lt: [sdx, count] }
                 body:
-                  - call: [sorted.push, { call: [<.oids.get, sdx] }]
+                  - call: [sorted.push, { at: [<.oids, sdx] }]
                   - set: [sdx, { +: [sdx, 1] }]
             - call: [sorted.sort]
             - decl: [idx_path, string, "${base}.idx.tmp"]
@@ -221,7 +221,7 @@
             - while:
                 condition: { lt: [fdx, sorted.len] }
                 body:
-                  - decl: [one_id, string, { call: [sorted.get, fdx] }]
+                  - decl: [one_id, string, { at: [sorted, fdx] }]
                   - decl: [lead, buffer<u8>, { call: [bytes.from_hex, { call: [one_id.substr, 0, 2] }] }]
                   - call: [firsts.push, { call: [bytes.u8, lead, 0] }]
                   - set: [fdx, { +: [fdx, 1] }]
@@ -236,7 +236,7 @@
                       condition: { and: [{ eq: [moving, 1] }, { lt: [cursor, firsts.len] }] }
                       body:
                         - if:
-                            condition: { le: [{ call: [firsts.get, cursor] }, bucket] }
+                            condition: { le: [{ at: [firsts, cursor] }, bucket] }
                             then: [{ set: [cursor, { +: [cursor, 1] }] }]
                             else: [{ set: [moving, 0] }]
                   - set: [fan, { call: [bytes.concat, fan, { call: [bytes.from_be32, cursor] }] }]
@@ -246,22 +246,22 @@
             - while:
                 condition: { lt: [ndx, sorted.len] }
                 body:
-                  - call: [ufo.packwrite.append, idx_path, { call: [bytes.from_hex, { call: [sorted.get, ndx] }] }]
+                  - call: [ufo.packwrite.append, idx_path, { call: [bytes.from_hex, { at: [sorted, ndx] }] }]
                   - set: [ndx, { +: [ndx, 1] }]
             - decl: [cdx, i32, 0]
             - while:
                 condition: { lt: [cdx, sorted.len] }
                 body:
-                  - decl: [num, i32, { call: [<.by_oid.get, { call: [sorted.get, cdx] }] }]
-                  - call: [ufo.packwrite.append, idx_path, { call: [bytes.from_be32, { call: [<.crcs.get, num] }] }]
+                  - decl: [num, i32, { call: [<.by_oid.get, { at: [sorted, cdx] }] }]
+                  - call: [ufo.packwrite.append, idx_path, { call: [bytes.from_be32, { at: [<.crcs, num] }] }]
                   - set: [cdx, { +: [cdx, 1] }]
             - decl: [large, list<i64>]
             - decl: [odx, i32, 0]
             - while:
                 condition: { lt: [odx, sorted.len] }
                 body:
-                  - decl: [num, i32, { call: [<.by_oid.get, { call: [sorted.get, odx] }] }]
-                  - decl: [offset, i64, { call: [<.offsets.get, num] }]
+                  - decl: [num, i32, { call: [<.by_oid.get, { at: [sorted, odx] }] }]
+                  - decl: [offset, i64, { at: [<.offsets, num] }]
                   - if:
                       condition: { lt: [offset, 2147483648] }
                       then: [{ call: [ufo.packwrite.append, idx_path, { call: [bytes.from_be32, offset] }] }]
@@ -273,7 +273,7 @@
             - while:
                 condition: { lt: [ldx, large.len] }
                 body:
-                  - decl: [big, i64, { call: [large.get, ldx] }]
+                  - decl: [big, i64, { at: [large, ldx] }]
                   - call: [ufo.packwrite.append, idx_path, { call: [bytes.concat, { call: [bytes.from_be32, { shr: [big, 32] }] }, { call: [bytes.from_be32, { band: [big, 4294967295] }] }] }]
                   - set: [ldx, { +: [ldx, 1] }]
             - call: [ufo.packwrite.append, idx_path, { call: [bytes.from_hex, pack_sha] }]

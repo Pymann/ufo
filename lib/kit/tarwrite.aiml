@@ -162,7 +162,7 @@
                         - while:
                             condition: { lt: [ndx, names.len] }
                             body:
-                              - decl: [xname, string, { call: [names.get, ndx] }]
+                              - decl: [xname, string, { at: [names, ndx] }]
                               - set: [ndx, { +: [ndx, 1] }]
                               - decl: [skip, i32, 0]
                               - if: { condition: { eq: [xname.len, 0] }, then: [{ set: [skip, 1] }] }
@@ -235,7 +235,7 @@
             - while:
                 condition: { lt: [idx, items.len] }
                 body:
-                  - decl: [item, path, { call: [items.get, idx] }]
+                  - decl: [item, path, { at: [items, idx] }]
                   - call: [names.push, { call: [item.name] }]
                   - set: [idx, { +: [idx, 1] }]
             - call: [names.sort]
@@ -243,7 +243,7 @@
             - while:
                 condition: { lt: [idx, names.len] }
                 body:
-                  - decl: [name, string, { call: [names.get, idx] }]
+                  - decl: [name, string, { at: [names, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [full, string, "${dir}/${name}"]
                   - decl: [relp, string, name]
@@ -312,12 +312,12 @@
                         - decl: [ino_no, i64, { call: [fsmeta.stat, full, 9] }]
                         - decl: [key, string, "${dev_no}:${ino_no}"]
                         - if:
-                            condition: { eq: [{ call: [<.links.contains, key] }, 1] }
+                            condition: { eq: [{ call: [<.links.has, key] }, 1] }
                             then:
                               - set: [ent.flag, 49]
                               - set: [ent.link, { call: [<.links.get, key] }]
                               - return: [{ call: [<.entry, ent, full, ""] }]
-                        - call: [<.links.put, key, relp]
+                        - call: [<.links.set, key, relp]
                   - set: [ent.size, { call: [fsmeta.stat, full, 7] }]
                   - return: [{ call: [<.entry, ent, full, full] }]
             # a socket has no tar form

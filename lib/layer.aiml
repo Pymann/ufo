@@ -111,7 +111,7 @@
       - while:
           condition: { lt: [idx, lines.len] }
           body:
-            - decl: [line, string, { call: [lines.get, idx] }]
+            - decl: [line, string, { at: [lines, idx] }]
             - if: { condition: { eq: [{ call: [line.starts_with, want] }, 1] }, then: [{ return: [{ call: [line.substr, want.len] }] }] }
             - set: [idx, { +: [idx, 1] }]
       - return: [""]
@@ -129,7 +129,7 @@
       - while:
           condition: { lt: [idx, lines.len] }
           body:
-            - decl: [line, string, { call: [lines.get, idx] }]
+            - decl: [line, string, { at: [lines, idx] }]
             - if: { condition: { eq: [{ call: [line.starts_with, want] }, 1] }, then: [{ call: [out.push, { call: [line.substr, want.len] }] }] }
             - set: [idx, { +: [idx, 1] }]
       - return: [out]
@@ -151,19 +151,19 @@
       - while:
           condition: { lt: [bdx, meta.bindings.len] }
           body:
-            - set: [out, "${out}Ufo-Binding: ${{ call: [meta.bindings.get, bdx] }}\n"]
+            - set: [out, "${out}Ufo-Binding: ${{ at: [meta.bindings, bdx] }}\n"]
             - set: [bdx, { +: [bdx, 1] }]
       - decl: [sdx, i32, 0]
       - while:
           condition: { lt: [sdx, meta.bases.len] }
           body:
-            - set: [out, "${out}Ufo-Base: ${{ call: [meta.bases.get, sdx] }}\n"]
+            - set: [out, "${out}Ufo-Base: ${{ at: [meta.bases, sdx] }}\n"]
             - set: [sdx, { +: [sdx, 1] }]
       - decl: [xdx, i32, 0]
       - while:
           condition: { lt: [xdx, meta.extra.len] }
           body:
-            - set: [out, "${out}${{ call: [meta.extra.get, xdx] }}\n"]
+            - set: [out, "${out}${{ at: [meta.extra, xdx] }}\n"]
             - set: [xdx, { +: [xdx, 1] }]
       - return: [out]
 
@@ -238,7 +238,7 @@
                   - while:
                       condition: { lt: [ndx, names.len] }
                       body:
-                        - decl: [xname, string, { call: [names.get, ndx] }]
+                        - decl: [xname, string, { at: [names, ndx] }]
                         - set: [ndx, { +: [ndx, 1] }]
                         - decl: [skip, i32, 0]
                         - if: { condition: { eq: [{ call: [xname.starts_with, "trusted.overlay."] }, 1] }, then: [{ set: [skip, 1] }] }
@@ -272,7 +272,7 @@
             - while:
                 condition: { lt: [idx, listing.len] }
                 body:
-                  - decl: [item, path, { call: [listing.get, idx] }]
+                  - decl: [item, path, { at: [listing, idx] }]
                   - decl: [name, string, { call: [item.name] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [full, string, "${dir}/${name}"]
@@ -369,7 +369,7 @@
                   - while:
                       condition: { lt: [adx, <.attrs.len] }
                       body:
-                        - set: [text, "${text}${{ call: [<.attrs.get, adx] }}\n"]
+                        - set: [text, "${text}${{ at: [<.attrs, adx] }}\n"]
                         - set: [adx, { +: [adx, 1] }]
                   - decl: [ent, ufo.object.TreeEntry]
                   - set: [ent.name, ".ufo-attributes"]
@@ -569,7 +569,7 @@
             - while:
                 condition: { lt: [ldx, lines.len] }
                 body:
-                  - decl: [line, string, { call: [lines.get, ldx] }]
+                  - decl: [line, string, { at: [lines, ldx] }]
                   - set: [ldx, { +: [ldx, 1] }]
                   - if:
                       condition: { eq: [{ call: [line.starts_with, "x "] }, 1] }
@@ -587,12 +587,12 @@
                             condition: { gt: [line.len, 2] }
                             then:
                               - decl: [parts, list<string>, { call: [line.split, " "] }]
-                              - decl: [kind, string, { call: [parts.get, 0] }]
-                              - decl: [perm_txt, string, { call: [parts.get, 1] }]
+                              - decl: [kind, string, { at: [parts, 0] }]
+                              - decl: [perm_txt, string, { at: [parts, 1] }]
                               - decl: [perm, i64, { call: [ufo.layer.parse_octal, perm_txt] }]
-                              - decl: [uid_txt, string, { call: [parts.get, 2] }]
-                              - decl: [gid_txt, string, { call: [parts.get, 3] }]
-                              - decl: [dev, string, { call: [parts.get, 4] }]
+                              - decl: [uid_txt, string, { at: [parts, 2] }]
+                              - decl: [gid_txt, string, { at: [parts, 3] }]
+                              - decl: [dev, string, { at: [parts, 4] }]
                               # the path is everything after the fifth space
                               - decl: [skip_len, i32, { +: [{ +: [kind.len, perm_txt.len] }, { +: [{ +: [uid_txt.len, gid_txt.len] }, { +: [dev.len, 5] }] }] }]
                               - decl: [target, string, "${dir}/${{ call: [line.substr, skip_len] }}"]

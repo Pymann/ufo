@@ -33,7 +33,7 @@
           return: string
           body:
             - if: { condition: { ge: [pos, <.words.len] }, then: [{ return: [""] }] }
-            - return: [{ call: [<.words.get, pos] }]
+            - return: [{ at: [<.words, pos] }]
 
       - def:
           name: parse
@@ -45,13 +45,13 @@
             - while:
                 condition: { lt: [idx, <.args.len] }
                 body:
-                  - decl: [flag, string, { call: [<.args.get, idx] }]
+                  - decl: [flag, string, { at: [<.args, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - if:
                       condition: { eq: [{ call: [flag.starts_with, "--"] }, 1] }
                       then:
                         - if: { condition: { ge: [idx, <.args.len] }, then: [{ return: ["${flag} needs a value"] }] }
-                        - decl: [value, string, { call: [<.args.get, idx] }]
+                        - decl: [value, string, { at: [<.args, idx] }]
                         - set: [idx, { +: [idx, 1] }]
                         - if: { condition: { eq: [flag, "--registry"] }, then: [{ set: [<.registry, value] }], else: [
                             { if: { condition: { eq: [flag, "--repo"] }, then: [{ set: [<.repo, value] }], else: [{ return: ["unknown option ${flag}"] }] } }
@@ -67,7 +67,7 @@
           return: i32
           body:
             - decl: [sub, string, ""]
-            - if: { condition: { lt: [pos, <.args.len] }, then: [{ set: [sub, { call: [<.args.get, pos] }] }] }
+            - if: { condition: { lt: [pos, <.args.len] }, then: [{ set: [sub, { at: [<.args, pos] }] }] }
             - decl: [err, string, { call: [<.parse, { +: [pos, 1] }] }]
             - if: { condition: { gt: [err.len, 0] }, then: [{ return: [{ call: [<.fail, err] }] }] }
             - if: { condition: { eq: [<.registry.len, 0] }, then: [{ return: [{ call: [<.fail, "usage: ufo step (has|keep|restore) <key> [<upper>] --registry <url> [--repo <r>]"] }] }] }
@@ -75,9 +75,9 @@
             - decl: [upper, string, { call: [<.word, 1] }]
             - decl: [envm, map<string:string>, { call: [sys.env] }]
             - decl: [token, string, ""]
-            - if: { condition: { eq: [{ call: [envm.contains, "UFO_REGISTRY_TOKEN"] }, 1] }, then: [{ set: [token, { call: [envm.get, "UFO_REGISTRY_TOKEN"] }] }] }
+            - if: { condition: { eq: [{ call: [envm.has, "UFO_REGISTRY_TOKEN"] }, 1] }, then: [{ set: [token, { call: [envm.get, "UFO_REGISTRY_TOKEN"] }] }] }
             - decl: [tmp_root, string, "/tmp"]
-            - if: { condition: { eq: [{ call: [envm.contains, "TMPDIR"] }, 1] }, then: [{ set: [tmp_root, { call: [envm.get, "TMPDIR"] }] }] }
+            - if: { condition: { eq: [{ call: [envm.has, "TMPDIR"] }, 1] }, then: [{ set: [tmp_root, { call: [envm.get, "TMPDIR"] }] }] }
             - decl: [work, string, "${tmp_root}/ufo-step-${{ call: [math.random_hex, 8] }}"]
             - decl: [store, ptr<ufo.kit.KontorStepStore>, { new: ufo.kit.KontorStepStore }]
             - call: [store.setup, <.registry, token, <.repo, work]

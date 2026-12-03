@@ -62,7 +62,7 @@
             - while:
                 condition: { lt: [idx, <.dir_keys.len] }
                 body:
-                  - decl: [key, string, { call: [<.dir_keys.get, idx] }]
+                  - decl: [key, string, { at: [<.dir_keys, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - decl: [rel, string, { call: [key.substr, 6] }]
                   - call: [fsmeta.set_mtime, { call: [<.at, rel] }, { call: [<.dir_mtime.get, rel] }, 0]
@@ -88,7 +88,7 @@
             - while:
                 condition: { lt: [idx, parts.len] }
                 body:
-                  - decl: [part, string, { call: [parts.get, idx] }]
+                  - decl: [part, string, { at: [parts, idx] }]
                   - set: [idx, { +: [idx, 1] }]
                   - if: { condition: { eq: [part, ".."] }, then: [{ return: [0] }] }
                   - if:
@@ -195,8 +195,8 @@
                 condition: { eq: [flag, 53] }
                 then:
                   - if: { condition: { or: [{ not: [{ call: [io.is_dir, full] }] }, { eq: [{ call: [io.is_symlink, full] }, 1] }] }, then: [{ call: [<.clear, full] }, { call: [io.mkdir_all, full] }] }
-                  - if: { condition: { eq: [{ call: [<.dir_mtime.contains, rel] }, 0] }, then: [{ call: [<.dir_keys.push, { call: [ufo.tarlayer.depth_key, rel] }] }] }
-                  - call: [<.dir_mtime.put, rel, ent.mtime]
+                  - if: { condition: { eq: [{ call: [<.dir_mtime.has, rel] }, 0] }, then: [{ call: [<.dir_keys.push, { call: [ufo.tarlayer.depth_key, rel] }] }] }
+                  - call: [<.dir_mtime.set, rel, ent.mtime]
                 else:
                   - call: [<.clear, full]
                   - decl: [made, i32, 0]
@@ -253,7 +253,7 @@
             - while:
                 condition: { lt: [xdx, ent.xattrs.len] }
                 body:
-                  - decl: [pair, string, { call: [ent.xattrs.get, xdx] }]
+                  - decl: [pair, string, { at: [ent.xattrs, xdx] }]
                   - set: [xdx, { +: [xdx, 1] }]
                   - decl: [cut, i32, { call: [pair.index_of, " "] }]
                   - decl: [xname, string, { call: [pair.substr, 0, cut] }]

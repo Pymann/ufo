@@ -46,8 +46,8 @@
       - while:
           condition: { lt: [idx, keys.len] }
           body:
-            - call: [order.push, { call: [keys.get, idx] }]
-            - call: [pos.put, { call: [keys.get, idx] }, idx]
+            - call: [order.push, { at: [keys, idx] }]
+            - call: [pos.set, { at: [keys, idx] }, idx]
             - set: [idx, { +: [idx, 1] }]
       - call: [order.sort]
       - decl: [out, string, ""]
@@ -55,8 +55,8 @@
       - while:
           condition: { lt: [idx, order.len] }
           body:
-            - decl: [key, string, { call: [order.get, idx] }]
+            - decl: [key, string, { at: [order, idx] }]
             - if: { condition: { gt: [idx, 0] }, then: [{ set: [out, "${out},"] }] }
-            - set: [out, "${out}${{ call: [ufo.kit.jstr, key] }}:${{ call: [vals.get, { call: [pos.get, key] }] }}"]
+            - set: [out, "${out}${{ call: [ufo.kit.jstr, key] }}:${{ at: [vals, { call: [pos.get, key] }] }}"]
             - set: [idx, { +: [idx, 1] }]
       - return: ["{${out}}"]

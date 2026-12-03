@@ -124,7 +124,7 @@
                         - set: [<.man_size, ref.size]
                         - set: [<.arch, has]
                         - set: [<.ref_name, ""]
-                        - if: { condition: { eq: [{ call: [ref.annotations.contains, "org.opencontainers.image.ref.name"] }, 1] }, then: [{ set: [<.ref_name, { call: [ref.annotations.get, "org.opencontainers.image.ref.name"] }] }] }
+                        - if: { condition: { eq: [{ call: [ref.annotations.has, "org.opencontainers.image.ref.name"] }, 1] }, then: [{ set: [<.ref_name, { call: [ref.annotations.get, "org.opencontainers.image.ref.name"] }] }] }
                         - return: [{ call: [ref.digest.substr, 7] }]
             - if: { condition: { eq: [arch.len, 0] }, then: [{ return: [{ call: [<.bad, "${layout}: index.json names no manifest"] }] }] }
             - return: [{ call: [<.bad, "${layout}: no manifest for ${arch}"] }]

@@ -38,7 +38,7 @@
           args: [[desc, ufo.kit.KitDesc], [key, string]]
           return: string
           body:
-            - if: { condition: { eq: [{ call: [desc.annotations.contains, key] }, 1] }, then: [{ return: [{ call: [desc.annotations.get, key] }] }] }
+            - if: { condition: { eq: [{ call: [desc.annotations.has, key] }, 1] }, then: [{ return: [{ call: [desc.annotations.get, key] }] }] }
             - return: [""]
 
       # The commit metadata of layer `num` (descriptor `desc`) of image `man_hex`.
@@ -63,7 +63,7 @@
                   - while:
                       condition: { lt: [idx, pairs.len] }
                       body:
-                        - decl: [pair, string, { call: [pairs.get, idx] }]
+                        - decl: [pair, string, { at: [pairs, idx] }]
                         - set: [idx, { +: [idx, 1] }]
                         - if: { condition: { gt: [pair.len, 0] }, then: [{ call: [meta.bindings.push, pair] }] }
             - call: [meta.extra.push, "Ufo-Digest: ${desc.digest}"]

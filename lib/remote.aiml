@@ -61,18 +61,18 @@
           body:
             - decl: [envm, map<string:string>, { call: [sys.env] }]
             - if:
-                condition: { eq: [{ call: [envm.contains, "UFO_HTTP_TOKEN"] }, 1] }
+                condition: { eq: [{ call: [envm.has, "UFO_HTTP_TOKEN"] }, 1] }
                 then:
                   - decl: [bearer, string, { call: [envm.get, "UFO_HTTP_TOKEN"] }]
-                  - call: [client.headers.put, "Authorization", "Bearer ${bearer}"]
+                  - call: [client.headers.set, "Authorization", "Bearer ${bearer}"]
                   - return: []
             - if:
-                condition: { and: [{ eq: [{ call: [envm.contains, "UFO_HTTP_USER"] }, 1] }, { eq: [{ call: [envm.contains, "UFO_HTTP_PASSWORD"] }, 1] }] }
+                condition: { and: [{ eq: [{ call: [envm.has, "UFO_HTTP_USER"] }, 1] }, { eq: [{ call: [envm.has, "UFO_HTTP_PASSWORD"] }, 1] }] }
                 then:
                   - decl: [user, string, { call: [envm.get, "UFO_HTTP_USER"] }]
                   - decl: [secret, string, { call: [envm.get, "UFO_HTTP_PASSWORD"] }]
                   - decl: [pair, string, "${user}:${secret}"]
-                  - call: [client.headers.put, "Authorization", "Basic ${{ call: [base64.encode, pair] }}"]
+                  - call: [client.headers.set, "Authorization", "Basic ${{ call: [base64.encode, pair] }}"]
 
       # One HTTP exchange; the response body as bytes ("" + status/error set on failure).
       - def:
@@ -84,8 +84,8 @@
             - decl: [empty, buffer<u8>, { call: [bytes.from_string, ""] }]
             - decl: [dest, url, { call: [http.parse_url, "${<.base}/${tail}"] }]
             - decl: [client, http_client_handle, { call: [http.new_request, method, dest] }]
-            - call: [client.headers.put, "User-Agent", "git/2.0 (ufo/0.1)"]
-            - if: { condition: { eq: [proto_v2, 1] }, then: [{ call: [client.headers.put, "Git-Protocol", "version=2"] }] }
+            - call: [client.headers.set, "User-Agent", "git/2.0 (ufo/0.1)"]
+            - if: { condition: { eq: [proto_v2, 1] }, then: [{ call: [client.headers.set, "Git-Protocol", "version=2"] }] }
             - call: [<.authorize, client]
             - set: [client.timeout, 600000]
             - decl: [stamp, string, { call: [math.random_hex, 6] }]
@@ -94,8 +94,8 @@
             - if:
                 condition: { eq: [method, "POST"] }
                 then:
-                  - call: [client.headers.put, "Content-Type", content_type]
-                  - call: [client.headers.put, "Accept", { call: [content_type.replace, "-request", "-result"] }]
+                  - call: [client.headers.set, "Content-Type", content_type]
+                  - call: [client.headers.set, "Accept", { call: [content_type.replace, "-request", "-result"] }]
                   - call: [io.write_file, req_file, body]
                   - set: [client.body_file, req_file]
             - decl: [answer, http_response_handle, { call: [client.send] }]
@@ -183,13 +183,13 @@
                       condition: { ge: [parts.len, 2] }
                       then:
                         - decl: [ent, ufo.repo.RefEntry]
-                        - set: [ent.oid, { call: [parts.get, 0] }]
-                        - set: [ent.name, { call: [parts.get, 1] }]
+                        - set: [ent.oid, { at: [parts, 0] }]
+                        - set: [ent.name, { at: [parts, 1] }]
                         - decl: [adx, i32, 2]
                         - while:
                             condition: { lt: [adx, parts.len] }
                             body:
-                              - decl: [attr, string, { call: [parts.get, adx] }]
+                              - decl: [attr, string, { at: [parts, adx] }]
                               - if:
                                   condition: { and: [{ eq: [ent.name, "HEAD"] }, { eq: [{ call: [attr.starts_with, "symref-target:"] }, 1] }] }
                                   then: [{ set: [<.head_target, { call: [attr.substr, 14] }] }]
@@ -216,13 +216,13 @@
             - while:
                 condition: { lt: [wdx, wants.len] }
                 body:
-                  - set: [req, { call: [bytes.concat, req, { call: [ufo.pktline.line, "want ${{ call: [wants.get, wdx] }}\n"] }] }]
+                  - set: [req, { call: [bytes.concat, req, { call: [ufo.pktline.line, "want ${{ at: [wants, wdx] }}\n"] }] }]
                   - set: [wdx, { +: [wdx, 1] }]
             - decl: [hdx, i32, 0]
             - while:
                 condition: { lt: [hdx, haves.len] }
                 body:
-                  - set: [req, { call: [bytes.concat, req, { call: [ufo.pktline.line, "have ${{ call: [haves.get, hdx] }}\n"] }] }]
+                  - set: [req, { call: [bytes.concat, req, { call: [ufo.pktline.line, "have ${{ at: [haves, hdx] }}\n"] }] }]
                   - set: [hdx, { +: [hdx, 1] }]
             - set: [req, { call: [bytes.concat, req, { call: [ufo.pktline.line, "done\n"] }] }]
             - set: [req, { call: [bytes.concat, req, { call: [ufo.pktline.flush] }] }]
@@ -343,7 +343,7 @@
                 condition: { lt: [tdx, theirs.len] }
                 body:
                   - decl: [ref, ufo.repo.RefEntry, { at: [theirs, tdx] }]
-                  - call: [their_map.put, ref.name, ref.oid]
+                  - call: [their_map.set, ref.name, ref.oid]
                   - if: { condition: { eq: [{ call: [repo.has, ref.oid] }, 1] }, then: [{ call: [known.push, ref.oid] }] }
                   - set: [tdx, { +: [tdx, 1] }]
             - decl: [tips, list<string>]
@@ -354,7 +354,7 @@
                 body:
                   - decl: [upd, ufo.remote.RefUpdate, { at: [updates, udx] }]
                   - set: [upd.old_oid, { call: [ufo.remote.zero_id] }]
-                  - if: { condition: { eq: [{ call: [their_map.contains, upd.name] }, 1] }, then: [{ set: [upd.old_oid, { call: [their_map.get, upd.name] }] }] }
+                  - if: { condition: { eq: [{ call: [their_map.has, upd.name] }, 1] }, then: [{ set: [upd.old_oid, { call: [their_map.get, upd.name] }] }] }
                   - if: { condition: { neq: [upd.new_oid, { call: [ufo.remote.zero_id] }] }, then: [{ call: [tips.push, upd.new_oid] }] }
                   - if:
                       condition: { eq: [upd.old_oid, upd.new_oid] }
@@ -407,7 +407,7 @@
                   - while:
                       condition: { lt: [odx, objects.len] }
                       body:
-                        - call: [builder.add, { call: [repo.read_raw, { call: [objects.get, odx] }] }]
+                        - call: [builder.add, { call: [repo.read_raw, { at: [objects, odx] }] }]
                         - set: [odx, { +: [odx, 1] }]
                   - decl: [psha, string, { call: [builder.finish] }]
                   - if: { condition: { eq: [psha.len, 0] }, then: [{ set: [<.error, "cannot build the pack"] }, { return: [plan] }] }

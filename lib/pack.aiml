@@ -133,7 +133,7 @@
           args: [[pno, i32], [oid, string]]
           return: i64
           body:
-            - decl: [idx_data, buffer<u8>, { call: [<.indexes.get, pno] }]
+            - decl: [idx_data, buffer<u8>, { at: [<.indexes, pno] }]
             - decl: [want, buffer<u8>, { call: [bytes.from_hex, oid] }]
             - if: { condition: { neq: [want.len, 20] }, then: [{ return: [-1] }] }
             - decl: [first, i32, { call: [bytes.u8, want, 0] }]
@@ -167,7 +167,7 @@
           return: list<string>
           body:
             - decl: [out, list<string>]
-            - decl: [idx_data, buffer<u8>, { call: [<.indexes.get, pno] }]
+            - decl: [idx_data, buffer<u8>, { at: [<.indexes, pno] }]
             - decl: [total, i64, { call: [bytes.be32, idx_data, 1028] }]
             - decl: [num, i64, 0]
             - while:
@@ -211,7 +211,7 @@
           args: [[pno, i32], [offset, i64]]
           return: buffer<u8>
           body:
-            - decl: [data, buffer<u8>, { call: [<.datas.get, pno] }]
+            - decl: [data, buffer<u8>, { at: [<.datas, pno] }]
             - decl: [ent, ufo.pack.Entry, { call: [ufo.pack.parse_entry, data, offset] }]
             - decl: [empty, buffer<u8>, { call: [bytes.from_string, ""] }]
             - if: { condition: { eq: [ent.valid, 0] }, then: [{ return: [empty] }] }
