@@ -248,4 +248,4 @@ days) and private, non-commercial use are free. Any production use requires a
 commercial license: **EUR 5,000 per year** per organization (plus VAT), only as a bundle covering cosmos, ufo and kontor together.
 Contact: [n.ehrhardt88@gmail.com](mailto:n.ehrhardt88@gmail.com).
 
-Dependencies such as aiml and exodus keep their own licenses (MIT).
+Dependencies such as aiml keep their own licenses (MIT).
