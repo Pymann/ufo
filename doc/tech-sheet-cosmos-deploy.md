@@ -1,6 +1,6 @@
 # Tech Sheet: cosmos deployen mit `ufo venv`
 
-Stand: 15.12.2026 · ufo `main` ab `1d50a92` (`ufo venv`) · aiml v2.0.0.23 · cosmos `main` ab `482e3df` (doc/spec/112 §112.11)
+Stand: 15.12.2026 · ufo `main` ab `1d50a92` (`ufo venv`) · cosmos `main` ab `4e29fc1` (doc/spec/112 §112.11)
 
 ## Prinzip
 
