@@ -13,6 +13,8 @@
     implements: [ufo.kit.Images]
     members:
       - [work, string, ".ufo-kit"]
+      # 1 = layer entries owned by 0:0 (TarWriter.zero_ids, doc/venv.md V-12)
+      - [zero_ids, i32, 0, { access: public }]
     methods:
       - def:
           name: setup
@@ -70,6 +72,7 @@
             - set: [writer.out, tar]
             - set: [writer.overlay, overlay]
             - set: [writer.mtime, { call: [<.fixed_mtime] }]
+            - set: [writer.zero_ids, <.zero_ids]
             - if:
                 condition: { neq: [{ call: [writer.write_dir, dir] }, 0] }
                 then:

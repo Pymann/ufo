@@ -1,7 +1,7 @@
 # ufo venv — an aiml venv to a server and back
 
-Status: **spec 2026-12-15**, implemented in `lib/venvcli.aiml`, tested by
-`tests/venv_deploy.sh`.
+Status: **implemented 2026-12-15** in `lib/venvcli.aiml` — tests/venv_deploy.sh 53/53,
+tests/venv_kontor.sh 12/12 (live kontor, and an image from `aiml venv … publish --oci`).
 
 An aiml venv (aiml spec/68) is a self-contained directory: `bin/`, `lib/`, `env`,
 movable because every binary finds its libraries through `RUNPATH $ORIGIN/../lib`.
@@ -135,3 +135,8 @@ small files plus one real ELF (`/bin/true`) so that V-13 has something to scan.
 | deploy of a tag that does not exist fails, old venv untouched | V-27 |
 | status of a never-deployed directory exits 1 | V-30 |
 | a venv made by `aiml venv` (with `AIML` set) goes up and comes back runnable | V-11, V-22 |
+
+`tests/venv_kontor.sh` does it over HTTP against a live kontor: push with
+`KONTOR_TOKEN`, deploy with anonymous read, a wrong token refused without the
+token in any output, and an image written by `aiml venv … publish --oci` deployed
+by `ufo venv deploy` with the same bytes.

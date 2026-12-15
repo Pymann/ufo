@@ -1,0 +1,645 @@
+# ufo.venvcli — `ufo venv …`: an aiml venv to a server and back (doc/venv.md).
+#
+#   venv push   <venv> <repo>:<tag> (--registry <url> | --root <dir>)
+#   venv deploy <repo>:<tag> <dir>  (--registry <url> | --root <dir>) [--keep-old]
+#   venv status <dir>
+#
+# push: three layers (libs, aiml, project), staged with hard links beside the
+# venv, every entry 0:0 with a fixed mtime, so the same files give the same
+# digests (V-11, V-12).  deploy: pull, import into a fresh sibling directory,
+# check glibc, then swap it in with two renames (V-22 … V-26).  The token comes
+# from UFO_REGISTRY_TOKEN, else KONTOR_TOKEN (V-1), never from the command line.
+- namespace: ufo.venvcli
+
+- import: "kit/api.aiml"
+- import: "kit/layout.aiml"
+- import: "kit/kontor.aiml"
+- import: "kit/images.aiml"
+
+- class:
+    name: VenvCli
+    members:
+      - [args, list<string>, null, { access: public }]
+      - [words, list<string>]
+      - [registry, string, ""]
+      - [root, string, ""]
+      - [keep_old, i32, 0]
+      - [work, string, ""]
+      # push: the paths of the installed tools (aiml.installed.json), every path of the venv
+      - [project, list<string>]
+      - [paths, list<string>]
+      # the highest GLIBC_<version> seen by the last scan ("" = none)
+      - [glibc, string, ""]
+    methods:
+      - def:
+          name: fail
+          args: [[message, string]]
+          return: i32
+          body:
+            - call: [log.error, "ufo venv: ${message}"]
+            - return: [1]
+
+      - def:
+          name: word
+          args: [[pos, i32]]
+          return: string
+          body:
+            - if: { condition: { ge: [pos, <.words.len] }, then: [{ return: [""] }] }
+            - return: [{ at: [<.words, pos] }]
+
+      # Options anywhere after the subcommand; the rest are words.  "" = ok.
+      - def:
+          name: parse
+          static_off: ["str_cmp"]
+          args: [[first, i32]]
+          return: string
+          body:
+            - decl: [idx, i32, first]
+            - while:
+                condition: { lt: [idx, <.args.len] }
+                body:
+                  - decl: [flag, string, { at: [<.args, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if:
+                      condition: { eq: [flag, "--keep-old"] }
+                      then:
+                        - set: [<.keep_old, 1]
+                      else:
+                        - if:
+                            condition: { eq: [{ call: [flag.starts_with, "--"] }, 1] }
+                            then:
+                              - if: { condition: { ge: [idx, <.args.len] }, then: [{ return: ["${flag} needs a value"] }] }
+                              - decl: [value, string, { at: [<.args, idx] }]
+                              - set: [idx, { +: [idx, 1] }]
+                              - decl: [known, i32, 0]
+                              - if: { condition: { eq: [flag, "--registry"] }, then: [{ set: [<.registry, value] }, { set: [known, 1] }] }
+                              - if: { condition: { eq: [flag, "--root"] }, then: [{ set: [<.root, value] }, { set: [known, 1] }] }
+                              - if: { condition: { eq: [known, 0] }, then: [{ return: ["unknown option ${flag}"] }] }
+                            else:
+                              - call: [<.words.push, flag]
+            - return: [""]
+
+      # The kit for --registry / --root — the only place a concrete kit is named.
+      - def:
+          name: kit
+          return: ptr<ufo.kit.LayerKit>
+          body:
+            - if:
+                condition: { gt: [<.registry.len, 0] }
+                then:
+                  - decl: [envm, map<string:string>, { call: [sys.env] }]
+                  - decl: [token, string, ""]
+                  - if: { condition: { eq: [{ call: [envm.has, "KONTOR_TOKEN"] }, 1] }, then: [{ set: [token, { call: [envm.get, "KONTOR_TOKEN"] }] }] }
+                  - if: { condition: { eq: [{ call: [envm.has, "UFO_REGISTRY_TOKEN"] }, 1] }, then: [{ set: [token, { call: [envm.get, "UFO_REGISTRY_TOKEN"] }] }] }
+                  - decl: [remote, ptr<ufo.kit.LayerKit>, { new: ufo.kit.KontorKit, url: <.registry, token: token, git_dir: ".", work_dir: <.work }]
+                  - return: [remote]
+            - decl: [local, ptr<ufo.kit.LayerKit>, { new: ufo.kit.LayoutKit, root: <.root, git_dir: ".", work_dir: <.work }]
+            - return: [local]
+
+      - def:
+          name: usage
+          return: i32
+          body:
+            - return: [{ call: [<.fail, "usage: ufo venv push <venv> <repo>:<tag> (--registry <url> | --root <dir>) | ufo venv deploy <repo>:<tag> <dir> (--registry <url> | --root <dir>) [--keep-old] | ufo venv status <dir>"] }]
+
+      - def:
+          name: run
+          static_off: ["str_cmp"]
+          args: [[pos, i32]]
+          return: i32
+          body:
+            - decl: [sub, string, ""]
+            - if: { condition: { lt: [pos, <.args.len] }, then: [{ set: [sub, { at: [<.args, pos] }] }] }
+            - decl: [err, string, { call: [<.parse, { +: [pos, 1] }] }]
+            - if: { condition: { gt: [err.len, 0] }, then: [{ return: [{ call: [<.fail, err] }] }] }
+            - if:
+                condition: { eq: [sub, "status"] }
+                then:
+                  - if: { condition: { neq: [<.words.len, 1] }, then: [{ return: [{ call: [<.usage] }] }] }
+                  - return: [{ call: [<.status, { call: [<.word, 0] }] }]
+            - if: { condition: { or: [{ neq: [<.words.len, 2] }, { and: [{ neq: [sub, "push"] }, { neq: [sub, "deploy"] }] }] }, then: [{ return: [{ call: [<.usage] }] }] }
+            - if: { condition: { and: [{ eq: [<.registry.len, 0] }, { eq: [<.root.len, 0] }] }, then: [{ return: [{ call: [<.fail, "${sub}: --registry <url> or --root <dir>"] }] }] }
+            # scratch space for the layout and temp tars, removed afterwards
+            - decl: [envm, map<string:string>, { call: [sys.env] }]
+            - decl: [tmp_root, string, "/tmp"]
+            - if: { condition: { eq: [{ call: [envm.has, "TMPDIR"] }, 1] }, then: [{ set: [tmp_root, { call: [envm.get, "TMPDIR"] }] }] }
+            - set: [<.work, "${tmp_root}/ufo-venv-${{ call: [math.random_hex, 8] }}"]
+            - call: [io.mkdir_all, <.work]
+            - decl: [res, i32, 1]
+            - if: { condition: { eq: [sub, "push"] }, then: [{ set: [res, { call: [<.push, { call: [<.word, 0] }, { call: [<.word, 1] }] }] }] }
+            - if: { condition: { eq: [sub, "deploy"] }, then: [{ set: [res, { call: [<.deploy, { call: [<.word, 0] }, { call: [<.word, 1] }] }] }] }
+            - call: [io.remove_all, <.work]
+            - return: [res]
+
+      # ── paths ────────────────────────────────────────────────────────────
+
+      - def:
+          name: trim_slash
+          static_off: ["str_cmp"]
+          args: [[text, string]]
+          return: string
+          body:
+            - decl: [out, string, text]
+            - while:
+                condition: { and: [{ gt: [out.len, 1] }, { eq: [{ call: [out.ends_with, "/"] }, 1] }] }
+                body:
+                  - set: [out, { call: [out.substr, 0, { -: [out.len, 1] }] }]
+            - return: [out]
+
+      # Position of the last "/" in `text`, -1 if none.
+      - def:
+          name: last_slash
+          static_off: ["str_cmp"]
+          args: [[text, string]]
+          return: i32
+          body:
+            - decl: [found, i32, -1]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, text.len] }
+                body:
+                  - if: { condition: { eq: [{ call: [text.substr, idx, 1] }, "/"] }, then: [{ set: [found, idx] }] }
+                  - set: [idx, { +: [idx, 1] }]
+            - return: [found]
+
+      - def:
+          name: parent_of
+          args: [[text, string]]
+          return: string
+          body:
+            - decl: [cut, i32, { call: [<.last_slash, text] }]
+            - if: { condition: { lt: [cut, 0] }, then: [{ return: ["."] }] }
+            - if: { condition: { eq: [cut, 0] }, then: [{ return: ["/"] }] }
+            - return: [{ call: [text.substr, 0, cut] }]
+
+      - def:
+          name: name_of
+          args: [[text, string]]
+          return: string
+          body:
+            - return: [{ call: [text.substr, { +: [{ call: [<.last_slash, text] }, 1] }] }]
+
+      # A venv (aiml spec/68): a file env and a directory bin/.
+      - def:
+          name: is_venv
+          args: [[dir, string]]
+          return: i32
+          body:
+            - if: { condition: { and: [{ call: [io.is_file, "${dir}/env"] }, { call: [io.is_dir, "${dir}/bin"] }] }, then: [{ return: [1] }] }
+            - return: [0]
+
+      # Every file and symlink under `dir`, relative, into <.paths (sorted walk).
+      - def:
+          name: collect
+          args: [[dir, string], [rel, string]]
+          body:
+            - decl: [names, list<string>]
+            - decl: [items, list<path>, { call: [io.list_dir, dir] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, items.len] }
+                body:
+                  - decl: [item, path, { at: [items, idx] }]
+                  - call: [names.push, { call: [item.name] }]
+                  - set: [idx, { +: [idx, 1] }]
+            - call: [names.sort]
+            - set: [idx, 0]
+            - while:
+                condition: { lt: [idx, names.len] }
+                body:
+                  - decl: [name, string, { at: [names, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - decl: [full, string, "${dir}/${name}"]
+                  - decl: [sub, string, name]
+                  - if: { condition: { gt: [rel.len, 0] }, then: [{ set: [sub, "${rel}/${name}"] }] }
+                  - if:
+                      condition: { eq: [{ call: [io.is_symlink, full] }, 1] }
+                      then:
+                        - call: [<.paths.push, sub]
+                      else:
+                        - if:
+                            condition: { call: [io.is_dir, full] }
+                            then: [{ call: [<.collect, full, sub] }]
+                            else: [{ call: [<.paths.push, sub] }]
+
+      # ── push ─────────────────────────────────────────────────────────────
+
+      # The `files` of every tool in lib/aiml/aiml.installed.json (aiml F68-56) into <.project.
+      - def:
+          name: read_project
+          static_off: ["str_cmp"]
+          args: [[venv, string]]
+          body:
+            - decl: [record, string, "${venv}/lib/aiml/aiml.installed.json"]
+            - if: { condition: { not: [{ call: [io.is_file, record] }] }, then: [{ return: [] }] }
+            - decl: [text, string, { call: [io.read_file, record] }]
+            - decl: [mark, string, "\"files\": ["]
+            - decl: [spot, i32, { call: [text.index_of, mark] }]
+            - while:
+                condition: { ge: [spot, 0] }
+                body:
+                  - set: [text, { call: [text.substr, { +: [spot, mark.len] }] }]
+                  - decl: [close, i32, { call: [text.index_of, "]"] }]
+                  - if: { condition: { lt: [close, 0] }, then: [{ return: [] }] }
+                  - decl: [inner, string, { call: [text.substr, 0, close] }]
+                  - decl: [parts, list<string>, { call: [inner.split, "\""] }]
+                  - decl: [idx, i32, 1]
+                  - while:
+                      condition: { lt: [idx, parts.len] }
+                      body:
+                        - decl: [one, string, { at: [parts, idx] }]
+                        - if: { condition: { gt: [one.len, 0] }, then: [{ call: [<.project.push, { call: [<.trim_slash, one] }] }] }
+                        - set: [idx, { +: [idx, 2] }]
+                  - set: [text, { call: [text.substr, close] }]
+                  - set: [spot, { call: [text.index_of, mark] }]
+
+      # lib/lib*.so* that is not aiml's own → the libs layer.
+      - def:
+          name: is_lib
+          static_off: ["str_cmp"]
+          args: [[rel, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [rel.starts_with, "lib/"] }, 0] }, then: [{ return: [0] }] }
+            - decl: [name, string, { call: [rel.substr, 4] }]
+            - if: { condition: { ge: [{ call: [name.index_of, "/"] }, 0] }, then: [{ return: [0] }] }
+            - if: { condition: { eq: [{ call: [name.starts_with, "lib"] }, 0] }, then: [{ return: [0] }] }
+            - if: { condition: { eq: [{ call: [name.starts_with, "libaiml"] }, 1] }, then: [{ return: [0] }] }
+            - if: { condition: { lt: [{ call: [name.index_of, ".so"] }, 0] }, then: [{ return: [0] }] }
+            - return: [1]
+
+      - def:
+          name: in_project
+          static_off: ["str_cmp"]
+          args: [[rel, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [rel, "lib/aiml/aiml.installed.json"] }, then: [{ return: [1] }] }
+            - if: { condition: { eq: [rel, "lib/aiml/aiml.packages.json"] }, then: [{ return: [1] }] }
+            - if: { condition: { eq: [rel, "lib/aiml/aiml.assets.json"] }, then: [{ return: [1] }] }
+            - if: { condition: { eq: [rel, "lib/aiml/ufo.venv"] }, then: [{ return: [1] }] }
+            - if: { condition: { eq: [{ call: [rel.starts_with, "assets/"] }, 1] }, then: [{ return: [1] }] }
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.project.len] }
+                body:
+                  - decl: [one, string, { at: [<.project, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if: { condition: { eq: [rel, one] }, then: [{ return: [1] }] }
+                  - if: { condition: { eq: [{ call: [rel.starts_with, "${one}/"] }, 1] }, then: [{ return: [1] }] }
+            - return: [0]
+
+      # 0 libs, 1 aiml, 2 project (V-11).
+      - def:
+          name: layer_of
+          args: [[rel, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [<.is_lib, rel] }, 1] }, then: [{ return: [0] }] }
+            - if: { condition: { eq: [{ call: [<.in_project, rel] }, 1] }, then: [{ return: [2] }] }
+            - return: [1]
+
+      # `src` as `dst`: a symlink again as a symlink, a file as a hard link, else a copy.
+      - def:
+          name: stage_one
+          args: [[src, string], [dst, string]]
+          return: i32
+          body:
+            - call: [io.mkdir_all, { call: [<.parent_of, dst] }]
+            - if:
+                condition: { eq: [{ call: [io.is_symlink, src] }, 1] }
+                then:
+                  - return: [{ call: [io.symlink, { call: [io.read_link, src] }, dst] }]
+            - if: { condition: { eq: [{ call: [io.link, src, dst] }, 0] }, then: [{ return: [0] }] }
+            - return: [{ call: [io.copy, src, dst] }]
+
+      # ── glibc (V-13, V-23) ───────────────────────────────────────────────
+
+      # a < b for versions "2.38", "2.2.5"
+      - def:
+          name: version_lt
+          args: [[left, string], [right, string]]
+          return: i32
+          body:
+            - decl: [lhs, list<string>, { call: [left.split, "."] }]
+            - decl: [rhs, list<string>, { call: [right.split, "."] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { or: [{ lt: [idx, lhs.len] }, { lt: [idx, rhs.len] }] }
+                body:
+                  - decl: [lnum, i64, 0]
+                  - decl: [rnum, i64, 0]
+                  - if:
+                      condition: { lt: [idx, lhs.len] }
+                      then:
+                        - decl: [lpart, string, { at: [lhs, idx] }]
+                        - set: [lnum, { call: [lpart.to_int] }]
+                  - if:
+                      condition: { lt: [idx, rhs.len] }
+                      then:
+                        - decl: [rpart, string, { at: [rhs, idx] }]
+                        - set: [rnum, { call: [rpart.to_int] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if: { condition: { lt: [lnum, rnum] }, then: [{ return: [1] }] }
+                  - if: { condition: { gt: [lnum, rnum] }, then: [{ return: [0] }] }
+            - return: [0]
+
+      # "2.38" yes, "PRIVATE", "2.", "" no
+      - def:
+          name: is_version
+          static_off: ["str_cmp"]
+          args: [[text, string]]
+          return: i32
+          body:
+            - if: { condition: { lt: [text.len, 3] }, then: [{ return: [0] }] }
+            - if: { condition: { lt: [{ call: [text.index_of, "."] }, 1] }, then: [{ return: [0] }] }
+            - if: { condition: { eq: [{ call: [text.ends_with, "."] }, 1] }, then: [{ return: [0] }] }
+            - decl: [digits, string, "0123456789."]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, text.len] }
+                body:
+                  - decl: [one, string, { call: [text.substr, idx, 1] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if: { condition: { lt: [{ call: [digits.index_of, one] }, 0] }, then: [{ return: [0] }] }
+            - return: [1]
+
+      - def:
+          name: is_elf
+          static_off: ["str_cmp"]
+          args: [[file, string]]
+          return: i32
+          body:
+            - if: { condition: { eq: [{ call: [io.is_symlink, file] }, 1] }, then: [{ return: [0] }] }
+            - if: { condition: { not: [{ call: [io.is_file, file] }] }, then: [{ return: [0] }] }
+            - decl: [head, buffer<u8>, { call: [bytes.file_slice, file, 0, 4] }]
+            - if: { condition: { eq: [{ call: [bytes.to_hex, head] }, "7f454c46"] }, then: [{ return: [1] }] }
+            - return: [0]
+
+      # Raises <.glibc to the highest GLIBC_<version> string in `file`.
+      - def:
+          name: scan_glibc
+          static_off: ["str_cmp"]
+          args: [[file, string]]
+          body:
+            - decl: [size, i64, { call: [io.file_size, file] }]
+            - decl: [chunk, i64, 8388608]
+            - decl: [pos, i64, 0]
+            - while:
+                condition: { lt: [pos, size] }
+                body:
+                  - decl: [want, i64, { +: [chunk, 32] }]
+                  - if: { condition: { gt: [want, { -: [size, pos] }] }, then: [{ set: [want, { -: [size, pos] }] }] }
+                  - decl: [buf, buffer<u8>, { call: [bytes.file_slice, file, pos, want] }]
+                  - decl: [hit, i64, { call: [bytes.find, buf, 71, 0] }]
+                  - while:
+                      condition: { ge: [hit, 0] }
+                      body:
+                        - decl: [span, i64, { -: [buf.len, hit] }]
+                        - if: { condition: { gt: [span, 24] }, then: [{ set: [span, 24] }] }
+                        - decl: [text, string, { call: [bytes.text, buf, hit, span] }]
+                        - if:
+                            condition: { eq: [{ call: [text.starts_with, "GLIBC_"] }, 1] }
+                            then:
+                              - decl: [ver, string, { call: [text.substr, 6] }]
+                              - if:
+                                  condition: { eq: [{ call: [<.is_version, ver] }, 1] }
+                                  then:
+                                    - if: { condition: { or: [{ eq: [<.glibc.len, 0] }, { eq: [{ call: [<.version_lt, <.glibc, ver] }, 1] }] }, then: [{ set: [<.glibc, ver] }] }
+                        - set: [hit, { call: [bytes.find, buf, 71, { +: [hit, 1] }] }]
+                  - set: [pos, { +: [pos, chunk] }]
+
+      # The glibc of this machine: the highest version its libc.so.6 defines ("" if none found).
+      - def:
+          name: host_glibc
+          return: string
+          body:
+            - decl: [cands, list<string>, ["/lib/x86_64-linux-gnu/libc.so.6", "/usr/lib/x86_64-linux-gnu/libc.so.6", "/lib/aarch64-linux-gnu/libc.so.6", "/usr/lib/aarch64-linux-gnu/libc.so.6", "/lib64/libc.so.6", "/usr/lib64/libc.so.6", "/lib/libc.so.6", "/usr/lib/libc.so.6"]]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, cands.len] }
+                body:
+                  - decl: [cand, string, { at: [cands, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if:
+                      condition: { call: [io.exists, cand] }
+                      then:
+                        - decl: [real, string, { call: [io.realpath, cand] }]
+                        - set: [<.glibc, ""]
+                        - call: [<.scan_glibc, real]
+                        - if: { condition: { gt: [<.glibc.len, 0] }, then: [{ return: [<.glibc] }] }
+            - return: [""]
+
+      # ── push ─────────────────────────────────────────────────────────────
+
+      - def:
+          name: push
+          static_off: ["str_cmp"]
+          args: [[venv_arg, string], [reference, string]]
+          return: i32
+          body:
+            - decl: [venv, string, { call: [<.trim_slash, venv_arg] }]
+            - if: { condition: { eq: [{ call: [<.is_venv, venv] }, 0] }, then: [{ return: [{ call: [<.fail, "${venv} is not a venv (no env or no bin/) — nothing sent"] }] }] }
+            - decl: [colon, i32, { call: [reference.index_of, ":"] }]
+            - if: { condition: { lt: [colon, 1] }, then: [{ return: [{ call: [<.fail, "${reference}: expected <repo>:<tag>"] }] }] }
+            - decl: [tag, string, { call: [reference.substr, { +: [colon, 1] }] }]
+            - if: { condition: { eq: [tag.len, 0] }, then: [{ return: [{ call: [<.fail, "${reference}: expected <repo>:<tag>"] }] }] }
+            - call: [<.read_project, venv]
+            - call: [<.collect, venv, ""]
+            - decl: [stage, string, "${venv}.ufo-push.${{ call: [math.random_hex, 8] }}"]
+            - set: [<.glibc, ""]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, <.paths.len] }
+                body:
+                  - decl: [rel, string, { at: [<.paths, idx] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if:
+                      condition: { neq: [rel, "lib/aiml/ufo.venv"] }
+                      then:
+                        - decl: [src, string, "${venv}/${rel}"]
+                        - decl: [num, i32, { call: [<.layer_of, rel] }]
+                        - if:
+                            condition: { neq: [{ call: [<.stage_one, src, "${stage}/${num}/upper/${rel}"] }, 0] }
+                            then:
+                              - call: [io.remove_all, stage]
+                              - return: [{ call: [<.fail, "cannot stage ${src}"] }]
+                        - if: { condition: { eq: [{ call: [<.is_elf, src] }, 1] }, then: [{ call: [<.scan_glibc, src] }] }
+            # V-13: what the venv needs from the server
+            - decl: [needs, string, ""]
+            - if: { condition: { gt: [<.glibc.len, 0] }, then: [{ set: [needs, "glibc ${<.glibc}\n"] }] }
+            - call: [io.mkdir_all, "${stage}/2/upper/lib/aiml"]
+            - call: [io.write_file, "${stage}/2/upper/lib/aiml/ufo.venv", needs]
+            # V-12: a fixed mtime (SOURCE_DATE_EPOCH, else 0) and owners 0:0
+            - decl: [envm, map<string:string>, { call: [sys.env] }]
+            - if: { condition: { eq: [{ call: [envm.has, "SOURCE_DATE_EPOCH"] }, 0] }, then: [{ call: [sys.setenv, "SOURCE_DATE_EPOCH", "0"] }] }
+            - decl: [images, ptr<ufo.kit.OciImages>, { new: ufo.kit.OciImages }]
+            - call: [images.setup, <.work]
+            - set: [images.zero_ids, 1]
+            - decl: [layout, string, "${<.work}/layout"]
+            - decl: [made, i32, { call: [images.export_layers, stage, layout, tag, "amd64"] }]
+            - call: [io.remove_all, stage]
+            - if: { condition: { neq: [made, 0] }, then: [{ return: [{ call: [<.fail, "cannot export ${venv}"] }] }] }
+            - decl: [kit, ptr<ufo.kit.LayerKit>, { call: [<.kit] }]
+            - decl: [digest, string, { call: [kit.registry.push, layout, reference, ""] }]
+            - if: { condition: { eq: [digest.len, 0] }, then: [{ return: [{ call: [<.fail, "push of ${reference} failed"] }] }] }
+            - print: ["${digest}"]
+            - return: [0]
+
+      # ── deploy ───────────────────────────────────────────────────────────
+
+      # The `glibc` line of <new>/lib/aiml/ufo.venv ("" if none).
+      - def:
+          name: needed_glibc
+          static_off: ["str_cmp"]
+          args: [[venv, string]]
+          return: string
+          body:
+            - decl: [file, string, "${venv}/lib/aiml/ufo.venv"]
+            - if: { condition: { not: [{ call: [io.is_file, file] }] }, then: [{ return: [""] }] }
+            - decl: [text, string, { call: [io.read_file, file] }]
+            - decl: [rows, list<string>, { call: [text.split, "\n"] }]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, rows.len] }
+                body:
+                  - decl: [raw, string, { at: [rows, idx] }]
+                  - decl: [row, string, { call: [raw.trim] }]
+                  - set: [idx, { +: [idx, 1] }]
+                  - if:
+                      condition: { eq: [{ call: [row.starts_with, "glibc "] }, 1] }
+                      then:
+                        - decl: [ver, string, { call: [row.substr, 6] }]
+                        - return: [{ call: [ver.trim] }]
+            - return: [""]
+
+      # V-24: env names the path it was built at; make it name `target`.
+      - def:
+          name: rewrite_env
+          static_off: ["str_cmp"]
+          args: [[venv, string], [target, string]]
+          body:
+            - decl: [file, string, "${venv}/env"]
+            - decl: [text, string, { call: [io.read_file, file] }]
+            - decl: [mark, string, "AIML_VENV='"]
+            - decl: [spot, i32, { call: [text.index_of, mark] }]
+            - if: { condition: { lt: [spot, 0] }, then: [{ return: [] }] }
+            - decl: [rest, string, { call: [text.substr, { +: [spot, mark.len] }] }]
+            - decl: [close, i32, { call: [rest.index_of, "'"] }]
+            - if: { condition: { lt: [close, 1] }, then: [{ return: [] }] }
+            - decl: [old, string, { call: [rest.substr, 0, close] }]
+            - if: { condition: { eq: [old, target] }, then: [{ return: [] }] }
+            - call: [io.write_file, file, { call: [text.replace, "'${old}", "'${target}"] }]
+
+      - def:
+          name: deploy
+          static_off: ["str_cmp"]
+          args: [[reference, string], [dir_arg, string]]
+          return: i32
+          body:
+            - decl: [dir, string, { call: [<.trim_slash, dir_arg] }]
+            - decl: [parent, string, { call: [<.parent_of, dir] }]
+            - decl: [name, string, { call: [<.name_of, dir] }]
+            - if: { condition: { or: [{ eq: [name.len, 0] }, { or: [{ eq: [name, "."] }, { eq: [name, ".."] }] }] }, then: [{ return: [{ call: [<.fail, "${dir_arg}: name the venv directory itself"] }] }] }
+            - call: [io.mkdir_all, parent]
+            - decl: [base, string, { call: [io.realpath, parent] }]
+            - if: { condition: { eq: [base.len, 0] }, then: [{ return: [{ call: [<.fail, "cannot create ${parent}"] }] }] }
+            - decl: [target, string, "${base}/${name}"]
+            - if: { condition: { eq: [base, "/"] }, then: [{ set: [target, "/${name}"] }] }
+            # V-20: only a venv is ever replaced
+            - decl: [present, i32, 0]
+            - if: { condition: { or: [{ call: [io.exists, target] }, { eq: [{ call: [io.is_symlink, target] }, 1] }] }, then: [{ set: [present, 1] }] }
+            - if:
+                condition: { and: [{ eq: [present, 1] }, { or: [{ eq: [{ call: [io.is_symlink, target] }, 1] }, { eq: [{ call: [<.is_venv, target] }, 0] }] }] }
+                then: [{ return: [{ call: [<.fail, "${target} is not a venv — not replaced"] }] }]
+            # V-21: one deploy at a time
+            - decl: [lock, i32, { call: [io.lock, "${target}.ufo-lock"] }]
+            - if: { condition: { lt: [lock, 0] }, then: [{ return: [{ call: [<.fail, "cannot lock ${target}.ufo-lock"] }] }] }
+            - decl: [res, i32, { call: [<.deploy_locked, reference, target] }]
+            - call: [io.unlock, lock]
+            - return: [res]
+
+      - def:
+          name: deploy_locked
+          static_off: ["str_cmp"]
+          args: [[reference, string], [target, string]]
+          return: i32
+          body:
+            - decl: [kit, ptr<ufo.kit.LayerKit>, { call: [<.kit] }]
+            - decl: [layout, string, "${<.work}/layout"]
+            - decl: [digest, string, { call: [kit.registry.pull, reference, layout] }]
+            - if: { condition: { eq: [digest.len, 0] }, then: [{ return: [{ call: [<.fail, "cannot pull ${reference} — ${target} unchanged"] }] }] }
+            # V-22: into a fresh sibling, never on top of the old venv
+            - decl: [stamp, string, { call: [math.random_hex, 8] }]
+            - decl: [fresh, string, "${target}.new.${stamp}"]
+            - if:
+                condition: { neq: [{ call: [kit.images.import_image, layout, fresh, ""] }, 0] }
+                then:
+                  - call: [io.remove_all, fresh]
+                  - return: [{ call: [<.fail, "cannot unpack ${reference} — ${target} unchanged"] }]
+            - if:
+                condition: { eq: [{ call: [<.is_venv, fresh] }, 0] }
+                then:
+                  - call: [io.remove_all, fresh]
+                  - return: [{ call: [<.fail, "${reference} is not a venv image — ${target} unchanged"] }]
+            # V-23: glibc
+            - decl: [needs, string, { call: [<.needed_glibc, fresh] }]
+            - if:
+                condition: { gt: [needs.len, 0] }
+                then:
+                  - decl: [have, string, { call: [<.host_glibc] }]
+                  - if:
+                      condition: { eq: [have.len, 0] }
+                      then:
+                        - call: [log.warn, "ufo venv: no libc.so.6 found — cannot check that glibc ${needs} is here"]
+                      else:
+                        - if:
+                            condition: { eq: [{ call: [<.version_lt, have, needs] }, 1] }
+                            then:
+                              - call: [io.remove_all, fresh]
+                              - return: [{ call: [<.fail, "${reference} needs glibc ${needs}, this machine has ${have} — ${target} unchanged"] }]
+            # V-24, V-25
+            - call: [<.rewrite_env, fresh, target]
+            - decl: [source, string, "registry ${<.registry}"]
+            - if: { condition: { eq: [<.registry.len, 0] }, then: [{ set: [source, "root ${<.root}"] }] }
+            - decl: [when, string, { call: [time.format_utc, { call: [time.now] }] }]
+            - call: [io.write_file, "${fresh}/.ufo-deployed", "reference ${reference}\ndigest ${digest}\n${source}\ndeployed ${when}\n"]
+            # V-26: swap
+            - if:
+                condition: { or: [{ call: [io.exists, target] }, { eq: [{ call: [io.is_symlink, target] }, 1] }] }
+                then:
+                  - decl: [old, string, "${target}.old.${stamp}"]
+                  - if:
+                      condition: { neq: [{ call: [io.rename, target, old] }, 0] }
+                      then:
+                        - call: [io.remove_all, fresh]
+                        - return: [{ call: [<.fail, "cannot move ${target} aside — unchanged"] }]
+                  - if:
+                      condition: { neq: [{ call: [io.rename, fresh, target] }, 0] }
+                      then:
+                        - call: [io.rename, old, target]
+                        - call: [io.remove_all, fresh]
+                        - return: [{ call: [<.fail, "cannot move the new venv to ${target} — unchanged"] }]
+                  - if: { condition: { eq: [<.keep_old, 0] }, then: [{ call: [io.remove_all, old] }] }
+                else:
+                  - if:
+                      condition: { neq: [{ call: [io.rename, fresh, target] }, 0] }
+                      then:
+                        - call: [io.remove_all, fresh]
+                        - return: [{ call: [<.fail, "cannot move the new venv to ${target}"] }]
+            - print: ["deployed ${reference} (${digest}) to ${target}"]
+            - return: [0]
+
+      # ── status ───────────────────────────────────────────────────────────
+
+      - def:
+          name: status
+          args: [[dir_arg, string]]
+          return: i32
+          body:
+            - decl: [dir, string, { call: [<.trim_slash, dir_arg] }]
+            - decl: [file, string, "${dir}/.ufo-deployed"]
+            - if: { condition: { not: [{ call: [io.is_file, file] }] }, then: [{ return: [{ call: [<.fail, "${dir}: no deploy recorded (${file} missing)"] }] }] }
+            - decl: [text, string, { call: [io.read_file, file] }]
+            - print: [{ call: [text.trim] }]
+            - return: [0]

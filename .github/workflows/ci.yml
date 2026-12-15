@@ -66,6 +66,14 @@ jobs:
       - name: The aiml venv as a layer and back
         run: UFO=./ufo bash tests/venv_layer.sh
 
+      # doc/venv.md: push / deploy / status against a --root registry, then
+      # over HTTP against the kontor that setup-aiml.sh installed into the venv
+      # (with an image from `aiml venv … publish --oci`).
+      - name: Venv push and deploy
+        run: |
+          UFO=./ufo bash tests/venv_deploy.sh
+          KONTOR_BIN="$AIML_VENV/bin/kontor" AIML_BIN="$AIML" UFO=./ufo bash tests/venv_kontor.sh
+
       # layer.sh and kit.sh need root (overlayfs, device nodes, trusted.*
       # xattrs).  kit.sh part B needs cosmos' cosmos-oci and is skipped here.
       - name: Layers and images (root)

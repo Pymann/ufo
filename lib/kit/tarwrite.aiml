@@ -27,6 +27,8 @@
       - [overlay, i32, 0, { access: public }]
       # -1 = each entry's own mtime; >= 0 = this one for all entries.
       - [mtime, i64, -1, { access: public }]
+      # 1 = every entry is owned by 0:0, whoever owns the files (ufo venv push, doc/venv.md V-12).
+      - [zero_ids, i32, 0, { access: public }]
       - [entries, i64, 0, { access: public }]
       - [error, string, "", { access: public }]
       - [links, map<string:string>]
@@ -265,6 +267,7 @@
             - set: [ent.mode, { band: [mode, 4095] }]
             - set: [ent.uid, { call: [fsmeta.stat, full, 1] }]
             - set: [ent.gid, { call: [fsmeta.stat, full, 2] }]
+            - if: { condition: { eq: [<.zero_ids, 1] }, then: [{ set: [ent.uid, 0] }, { set: [ent.gid, 0] }] }
             - set: [ent.mtime, { call: [fsmeta.stat, full, 5] }]
             - if: { condition: { ge: [<.mtime, 0] }, then: [{ set: [ent.mtime, <.mtime] }] }
             - decl: [dmaj, i64, { call: [fsmeta.stat, full, 3] }]

@@ -152,7 +152,9 @@ if [ -n "${AIML:-}" ] && [ -x "$AIML" ]; then
   check "deploy exit 0" "$?" "0"
   check "same compiler bytes" "$(cmp -s "$AV/bin/aiml" "$AT/bin/aiml" && echo same)" "same"
   check "env names the new place" "$(sh -c ". '$AT/env'; echo \$AIML")" "$AT/bin/aiml"
-  check "the compiler runs" "$("$AT/bin/aiml" --version > /dev/null 2>&1; echo $?)" "0"
+  # as well as the one it came from (a venv made from a venv may need the system's
+  # libraries, the same on both sides: see .github/ci/setup-aiml.sh)
+  check "the compiler runs as it did before" "$("$AT/bin/aiml" --version 2>&1 | sed "s|$AT|V|g")" "$("$AV/bin/aiml" --version 2>&1 | sed "s|$AV|V|g")"
 fi
 
 echo "$PASSES passed, $FAILS failed"

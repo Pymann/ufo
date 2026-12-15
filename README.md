@@ -40,6 +40,10 @@ layer apply <dir> <layer>… [--upper | --oci]
 layer list [<pipeline>]   layer log <p>/<s>   layer show <layer>   layer diff <old|-> <new|->
 
 step has|keep|restore <key> [<upper>] --registry <url> [--repo <r>]   # step cache in kontor (doc/kit.md §5a)
+
+venv push   <venv> <repo>:<tag> (--registry <url> | --root <dir>)              # an aiml venv to kontor (doc/venv.md)
+venv deploy <repo>:<tag> <dir>  (--registry <url> | --root <dir>) [--keep-old] # and onto a server
+venv status <dir>
 ```
 
 Where a command takes `<layer>`, you can give anything `rev-parse` accepts,
@@ -144,6 +148,24 @@ command line, never logged); `--root` uses a directory of layouts instead.
 In aiml code the kit is one contract, `ufo.kit.LayerKit` (lib/kit/api.aiml),
 with two implementations, `ufo.kit.KontorKit` and `ufo.kit.LayoutKit`.
 
+## Deploying an aiml venv
+
+`ufo venv` (doc/venv.md) is the deploy of an aiml project: the CI builds the
+project into a venv and pushes it to kontor as three layers (libraries, aiml,
+project), the server puts exactly that image in place and a rollback is a deploy
+of an older tag:
+
+```
+ufo venv push out/9rooms 9rooms:<commit> --registry https://kontor…        # CI
+ufo venv deploy 9rooms:<commit> ~/9rooms/venv --registry https://kontor…   # server
+ufo venv status ~/9rooms/venv
+```
+
+`deploy` unpacks into a new directory beside the old venv, checks that the
+server's glibc is new enough, and then swaps the two: nothing of the previous
+version remains, and a failure leaves the old venv as it was.  The token comes
+from `UFO_REGISTRY_TOKEN` or `KONTOR_TOKEN`.
+
 ## Building
 
 ufo needs an aiml compiler with the `bytes`, `hash.sha1` and `fsmeta`
@@ -181,6 +203,8 @@ UFO=./ufo tests/interop.sh   # object store / packs against git (18 checks)
 UFO=./ufo tests/remote.sh    # smart HTTP against git http-backend (30 checks)
 UFO=./ufo tests/layer.sh     # layers against a real overlayfs mount (33 checks; root)
 UFO=./ufo AIML=aiml tests/venv_layer.sh   # the aiml venv (aiml spec/68) as a layer and back (8 checks)
+UFO=./ufo AIML=aiml tests/venv_deploy.sh  # ufo venv push/deploy/status, --root registry (53 checks)
+KONTOR_BIN=… AIML_BIN=aiml UFO=./ufo tests/venv_kontor.sh   # the same over HTTP + an aiml publish --oci image (12 checks)
 AIML_MEM_V3=1 aiml tests/test_object.aiml
 AIML_BIN=aiml KONTOR_DIR=../kontor tests/package.sh   # package → kontor → download → run
 UFO=./ufo tests/kit.sh       # images: export/import/registry/history (39 checks with cosmos; root)
@@ -236,6 +260,7 @@ lib/kit/           the layer kit: contract (api, contracts), OciImages, tar
                    writer/applier, Layout, DirRegistry, HttpRegistry,
                    LayerHistory, LayoutKit, KontorKit
 lib/imagecli.aiml  `ufo image …`
+lib/venvcli.aiml   `ufo venv …` (doc/venv.md)
 lib/cli.aiml       the command line
 ```
 

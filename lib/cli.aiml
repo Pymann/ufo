@@ -22,6 +22,7 @@
 # Layers:  layer commit|apply|list|log|show|diff (see layercli.aiml).
 # Images:  image export-layers|export-dir|import|push|pull|record (see imagecli.aiml).
 # Steps:   step has|keep|restore <key> [<upper>] --registry <url> (see stepcli.aiml).
+# Venvs:   venv push|deploy|status (see venvcli.aiml, doc/venv.md).
 
 - namespace: ufo.cli
 
@@ -33,6 +34,7 @@
 - import: "remote.aiml"
 - import: "imagecli.aiml"
 - import: "stepcli.aiml"
+- import: "venvcli.aiml"
 - import: "layercli.aiml"
 
 - class:
@@ -127,6 +129,13 @@
                   - decl: [scli, ptr<ufo.stepcli.StepCli>, { new: ufo.stepcli.StepCli }]
                   - set: [scli.args, <.args]
                   - return: [{ call: [scli.run, { +: [pos, 1] }] }]
+            # venvs to a server and back (doc/venv.md) need no repository either
+            - if:
+                condition: { eq: [cmd, "venv"] }
+                then:
+                  - decl: [vcli, ptr<ufo.venvcli.VenvCli>, { new: ufo.venvcli.VenvCli }]
+                  - set: [vcli.args, <.args]
+                  - return: [{ call: [vcli.run, { +: [pos, 1] }] }]
             - if:
                 condition: { eq: [{ call: [<.open_repo] }, 0] }
                 then:
