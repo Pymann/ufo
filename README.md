@@ -166,6 +166,8 @@ server's glibc is new enough, and then swaps the two: nothing of the previous
 version remains, and a failure leaves the old venv as it was.  The token comes
 from `UFO_REGISTRY_TOKEN` or `KONTOR_TOKEN`.
 
+Step by step for cosmos on the kontor server: [doc/tech-sheet-cosmos-deploy.md](doc/tech-sheet-cosmos-deploy.md) (German).
+
 ## Building
 
 ufo needs an aiml compiler with the `bytes`, `hash.sha1` and `fsmeta`

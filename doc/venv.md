@@ -25,6 +25,8 @@ CI already use), as a Bearer token.  Never on the command line, never logged.  N
 token = anonymous.  kontor's own CA: `AIML_WSS_CA` (the aiml HTTP client reads it).
 `push` needs the right `write` in the repository, `deploy` only `read`.
 
+How cosmos is deployed with it, step by step: [tech-sheet-cosmos-deploy.md](tech-sheet-cosmos-deploy.md).
+
 ## 1. `ufo venv push <venv> <repo>:<tag>`
 
 - **V-10** `<venv>` must be a venv: it has a file `env` and a directory `bin/`.
