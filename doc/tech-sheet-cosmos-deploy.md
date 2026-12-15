@@ -7,8 +7,9 @@ Stand: 15.12.2026 · ufo `main` ab `1d50a92` (`ufo venv`) · aiml v2.0.0.23 · c
 Die CI von cosmos baut cosmos in ein aiml-venv und lädt es als Image nach kontor. Auf dem kontor-Server holt der Betreiber genau diese Version nach `/opt/cosmos` und startet die Dienste neu. Ein Rollback ist derselbe Befehl mit einem älteren Commit.
 
 ```
-CI (cosmos):  aiml venv → install cosmos → Tests → ufo venv push → kontor
-Server:       sudo ufo venv deploy cosmos:<commit> /opt/cosmos  →  Dienste neu starten
+CI (cosmos):  install cosmos ins venv → Abnahme → ufo venv push → kontor
+Server:       sudo deploy/server/install.sh --image cosmos:<commit> --registry …
+              (darin: ufo venv deploy cosmos:<commit> /opt/cosmos, Dienste neu starten)
 ```
 
 `/opt/cosmos` ist dann selbst das venv mit `bin/`, `lib/` und `env`. Die Units bleiben unverändert, weil sie schon `/opt/cosmos/bin/…` aufrufen. Alles andere bleibt, wo es ist, und wird von keinem Deploy angefasst: `/etc/cosmos*`, `/var/lib/cosmos*`, `/usr/local/libexec/cosmos/`, `cosmosctl`, die Units und das AppArmor-Profil.
