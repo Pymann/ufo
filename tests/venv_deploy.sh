@@ -72,6 +72,13 @@ print(t.extractfile("lib/aiml/ufo.venv").read().decode().strip())
 EOF
 )"
 check "ufo.venv names the glibc /bin/true needs" "$(echo "$GLIBC" | grep -cE '^glibc 2\.[0-9]+(\.[0-9]+)?$')" "1"
+printf 'KONTOR_TOKEN=geheim\n' > "$V/kontor.env"; cp "$V/kontor.env" "$V/kontor.env~"
+mkdir -p "$V/__exodus_cache/apt" "$V/__aiml_cache"; printf 'x\n' > "$V/__exodus_cache/apt/a"; printf 'x\n' > "$V/__aiml_cache/b"
+check "kontor.env and the caches stay here: still the same digest" "$("$UFO" venv push "$V" app:v1d --root "$REG" 2>/dev/null)" "$D1"
+mkdir -p "$V/share/x"; printf 'example\n' > "$V/share/x/kontor.env"
+"$UFO" venv push "$V" app:deep --root "$REG" > /dev/null 2>&1
+check "only at the root of the venv" "$(layer_files app deep 1 | tr ',' '\n' | grep kontor)" "share/x/kontor.env"
+rm -rf "$V/share/x"
 
 # v2: a new program, the client changed, an old file gone
 printf '#!/bin/sh\necho media v2\n' > "$V/bin/media"; chmod 755 "$V/bin/media"
@@ -98,8 +105,11 @@ check "status: registry root" "$("$UFO" venv status "$T" | grep -c '^root ')" "1
 check "nothing left beside it" "$(leftovers "$T")" "0"
 check "data beside the venv untouched" "$(cat "$WORK/srv/9rooms/prod.env")" "keep"
 
+check "no kontor.env came with the image" "$([ -e "$T/kontor.env" ] && echo there || echo none)" "none"
+printf 'KONTOR_TOKEN=server\n' > "$T/kontor.env"; chmod 600 "$T/kontor.env"
 "$UFO" venv deploy app:v2 "$T" --root "$REG" > /dev/null 2>&1
 check "deploy v2 exit 0" "$?" "0"
+check "the server's kontor.env stays, mode too" "$(cat "$T/kontor.env") $(stat -c %a "$T/kontor.env")" "KONTOR_TOKEN=server 600"
 check "v2: the new program is there" "$("$T/bin/media")" "media v2"
 check "v2: the client changed" "$(cat "$T/share/9rooms/client/client.js")" "client v2"
 check "status names v2" "$("$UFO" venv status "$T" | grep '^reference ')" "reference app:v2"
