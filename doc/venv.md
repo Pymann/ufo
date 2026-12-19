@@ -57,6 +57,9 @@ How cosmos is deployed with it, step by step: [tech-sheet-cosmos-deploy.md](tech
   ```
 
   No ELF file references glibc → no `glibc` line.
+- **V-15** **What stays on the machine.**  `push` leaves out, at the root of the venv:
+  every file whose name contains `kontor.env` — it holds the kontor token (aiml
+  F68-182) — and the caches `__exodus_cache/` and `__aiml_cache/` (aiml F68-2).
 - **V-14** Output: the manifest digest (`sha256:…`) on stdout, exit 0.  Any error →
   message on stderr, exit 1.
 
@@ -73,7 +76,7 @@ How cosmos is deployed with it, step by step: [tech-sheet-cosmos-deploy.md](tech
 - **V-22** **Into a fresh directory.**  The image is pulled (blobs already in the work
   directory are not fetched again) and imported into a new, empty sibling
   `<dir>.new.<random>` — never on top of the old venv.  So the result is exactly the
-  image: a file that only the old version had is gone.
+  image: a file that only the old version had is gone — but for `kontor.env` (V-29).
 - **V-23** **glibc check.**  If the image's `lib/aiml/ufo.venv` names `glibc X`, the
   server's glibc (the highest `GLIBC_2.<n>` version that its `libc.so.6` defines)
   must be at least `X`.  Lower → exit 1, the new directory is removed, the old venv
@@ -98,6 +101,9 @@ How cosmos is deployed with it, step by step: [tech-sheet-cosmos-deploy.md](tech
   version runs after the services are restarted (not ufo's job).
 - **V-27** **Any failure before the swap** leaves `<dir>` as it was and removes the new
   directory.
+- **V-29** **`kontor.env` belongs to the server.**  If the venv that is replaced has
+  one, the new venv gets it, with the same mode.  One that an image brings along
+  (pushed by an older ufo) is not taken.
 - **V-28** Output: `deployed <repo>:<tag> (sha256:…) to <dir>`, exit 0.
 
 ## 3. `ufo venv status <dir>`
@@ -126,6 +132,8 @@ small files plus one real ELF (`/bin/true`) so that V-13 has something to scan.
 | push gives three layers; the second push of the same venv gives the same digest | V-11, V-12 |
 | a push after changing only a project file changes only the last layer | V-11, V-12 |
 | `lib/aiml/ufo.venv` names a glibc version | V-13 |
+| `kontor.env`, a copy of it and the caches are in no layer; a `kontor.env` deeper down is | V-15 |
+| deploy keeps the server's `kontor.env` and its mode, and takes none from an image | V-29 |
 | deploy into an absent `<dir>` gives the venv, byte-identical files, executable bits kept | V-22 |
 | `env` names `<dir>`, not the build path | V-24 |
 | `status` shows reference and digest | V-25, V-30 |

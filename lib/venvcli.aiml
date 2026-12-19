@@ -188,6 +188,18 @@
             - if: { condition: { and: [{ call: [io.is_file, "${dir}/env"] }, { call: [io.is_dir, "${dir}/bin"] }] }, then: [{ return: [1] }] }
             - return: [0]
 
+      # V-15: what stays on this machine, by its name at the root of the venv: the file
+      # with the kontor token (and an editor's copies of it) and the venv's two caches.
+      - def:
+          name: stays_here
+          static_off: ["str_cmp"]
+          args: [[name, string]]
+          return: i32
+          body:
+            - if: { condition: { ge: [{ call: [name.index_of, "kontor.env"] }, 0] }, then: [{ return: [1] }] }
+            - if: { condition: { or: [{ eq: [name, "__exodus_cache"] }, { eq: [name, "__aiml_cache"] }] }, then: [{ return: [1] }] }
+            - return: [0]
+
       # Every file and symlink under `dir`, relative, into <.paths (sorted walk).
       - def:
           name: collect
@@ -200,7 +212,10 @@
                 condition: { lt: [idx, items.len] }
                 body:
                   - decl: [item, path, { at: [items, idx] }]
-                  - call: [names.push, { call: [item.name] }]
+                  - decl: [found, string, { call: [item.name] }]
+                  - if:
+                      condition: { or: [{ gt: [rel.len, 0] }, { eq: [{ call: [<.stays_here, found] }, 0] }] }
+                      then: [{ call: [names.push, found] }]
                   - set: [idx, { +: [idx, 1] }]
             - call: [names.sort]
             - set: [idx, 0]
@@ -604,6 +619,17 @@
             - if: { condition: { eq: [<.registry.len, 0] }, then: [{ set: [source, "root ${<.root}"] }] }
             - decl: [when, string, { call: [time.format_utc, { call: [time.now] }] }]
             - call: [io.write_file, "${fresh}/.ufo-deployed", "reference ${reference}\ndigest ${digest}\n${source}\ndeployed ${when}\n"]
+            # V-29: kontor.env is this machine's: kept from the venv that is replaced, never
+            # taken from an image
+            - call: [io.remove_all, "${fresh}/kontor.env"]
+            - if:
+                condition: { call: [io.is_file, "${target}/kontor.env"] }
+                then:
+                  - if:
+                      condition: { neq: [{ call: [<.stage_one, "${target}/kontor.env", "${fresh}/kontor.env"] }, 0] }
+                      then:
+                        - call: [io.remove_all, fresh]
+                        - return: [{ call: [<.fail, "cannot keep ${target}/kontor.env — ${target} unchanged"] }]
             # V-26: swap
             - if:
                 condition: { or: [{ call: [io.exists, target] }, { eq: [{ call: [io.is_symlink, target] }, 1] }] }
